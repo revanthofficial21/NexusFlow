@@ -8,6 +8,7 @@ const {
   getTelemetryStats,
   getTelemetryHistory,
   getDeviceStatus,
+  getTelemetryAlerts,
   exportTelemetryCSV,
 } = require("../controllers/telemetryController");
 
@@ -22,6 +23,7 @@ router.get("/stats", getTelemetryStats);
 // History and export are read-only views over the same collection.
 router.get("/history", getTelemetryHistory);
 router.get("/device-status", getDeviceStatus);
+router.get("/alerts", getTelemetryAlerts);
 router.get("/export", exportTelemetryCSV);
 
 module.exports = router;

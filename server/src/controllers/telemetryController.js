@@ -546,6 +546,65 @@ async function exportTelemetryCSV(req, res) {
   }
 }
 
+
+async function getTelemetryAlerts(req, res) {
+  try {
+    const { deviceId, startDate, endDate } = req.query;
+    const temperatureLimit = req.query.temperatureLimit === undefined ? 40 : Number(req.query.temperatureLimit);
+    const humidityLimit = req.query.humidityLimit === undefined ? 80 : Number(req.query.humidityLimit);
+
+    if (!Number.isFinite(temperatureLimit) || !Number.isFinite(humidityLimit)) {
+      return res.status(400).json({ success: false, message: "Thresholds must be valid numbers" });
+    }
+
+    const query = {
+      $or: [
+        { "readings.temperature": { $gt: temperatureLimit } },
+        { "readings.humidity": { $gt: humidityLimit } }
+      ]
+    };
+
+    if (deviceId?.trim()) query["metadata.deviceId"] = deviceId.trim();
+
+    if (startDate || endDate) {
+      query.timestamp = {};
+
+      if (startDate) {
+        const start = new Date(startDate);
+        if (Number.isNaN(start.getTime())) {
+          return res.status(400).json({ success: false, message: "Invalid startDate" });
+        }
+        query.timestamp.$gte = start;
+      }
+
+      if (endDate) {
+        const end = new Date(endDate);
+        if (Number.isNaN(end.getTime())) {
+          return res.status(400).json({ success: false, message: "Invalid endDate" });
+        }
+        query.timestamp.$lte = end;
+      }
+
+      if (startDate && endDate && new Date(startDate) > new Date(endDate)) {
+        return res.status(400).json({ success: false, message: "startDate must be before endDate" });
+      }
+    }
+
+    const alerts = await Telemetry.find(query).sort({ timestamp: -1 }).limit(100).lean();
+
+    return res.status(200).json({
+      success: true,
+      alertCount: alerts.length,
+      filters: { deviceId: deviceId || null, startDate: startDate || null, endDate: endDate || null, temperatureLimit, humidityLimit },
+      data: alerts
+    });
+  } catch (error) {
+    if (isDatabaseUnavailable(error)) return respondDatabaseUnavailable(res);
+    console.error("Telemetry alerts error:", error.message);
+    return res.status(500).json({ success: false, message: "Failed to fetch telemetry alerts" });
+  }
+}
+
 module.exports = {
   receiveTelemetry,
   receiveTelemetryBatch,
@@ -553,6 +612,7 @@ module.exports = {
   getTelemetryStats,
   getTelemetryHistory,
   getDeviceStatus,
+  getTelemetryAlerts,
   exportTelemetryCSV,
   validatePoint,
 };
