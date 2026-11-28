@@ -65,9 +65,7 @@ function TelemetryDashboard() {
   const temperature = record?.readings?.temperature;
   const humidity = record?.readings?.humidity;
   const pressure = record?.readings?.pressure;
-  const deviceOnline =
-  record?.timestamp &&
-  Date.now() - new Date(record.timestamp).getTime() <= 60000;
+  const deviceOnline = record?.timestamp && lastUpdated && lastUpdated.getTime() - new Date(record.timestamp).getTime() <= 60000;
 
   const readings = [
     {
@@ -175,3 +173,4 @@ function TelemetryDashboard() {
 }
 
 export default TelemetryDashboard;
+

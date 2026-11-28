@@ -24,7 +24,7 @@ function App() {
 
   const [savedPipelines, setSavedPipelines] = useState([]);
   const [selectedPipelineId, setSelectedPipelineId] = useState("");
-  const [pipelineLoading, setPipelineLoading] = useState(false);
+  const [pipelineLoading, setPipelineLoading] = useState(true);
   const [pipelineMessage, setPipelineMessage] = useState("");
   const [pipelineError, setPipelineError] = useState("");
 
@@ -74,9 +74,6 @@ function App() {
 
   const loadSavedPipelines = useCallback(async () => {
     try {
-      setPipelineLoading(true);
-      setPipelineError("");
-      setPipelineMessage("");
       await fetchSavedPipelines();
     } catch (error) {
       setBackendConnected(false);
@@ -91,8 +88,24 @@ function App() {
   }, [fetchSavedPipelines]);
 
   useEffect(() => {
-    loadSavedPipelines();
-  }, [loadSavedPipelines]);
+    let active = true;
+    const fetchInitialPipelines = async () => {
+      try {
+        const result = await getPipelines();
+        if (!active) return;
+        setSavedPipelines(result.pipelines || []);
+        setBackendConnected(true);
+      } catch (error) {
+        if (!active) return;
+        setBackendConnected(false);
+        setPipelineError(error.response?.data?.message || error.message || "Unable to retrieve saved pipelines.");
+      } finally {
+        if (active) setPipelineLoading(false);
+      }
+    };
+    fetchInitialPipelines();
+    return () => { active = false; };
+  }, []);
 
   const handleSavePipeline = async () => {
     if (!pipelineName.trim()) {
@@ -847,3 +860,5 @@ function App() {
 }
 
 export default App;
+
+
