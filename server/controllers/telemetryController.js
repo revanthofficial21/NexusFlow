@@ -338,28 +338,84 @@ module.exports.getDeviceStatus = getDeviceStatus;
 
 async function getTelemetryAlerts(req, res) {
   try {
-    const temperatureLimit = Number(req.query.temperatureLimit) || 40;
-    const humidityLimit = Number(req.query.humidityLimit) || 80;
+    const {
+      deviceId,
+      startDate,
+      endDate,
+      temperatureLimit,
+      humidityLimit
+    } = req.query;
 
-    const alerts = await mongoose.connection.db.collection("telemetry")
-      .find({
-        $or: [
-          { "readings.temperature": { $gt: temperatureLimit } },
-          { "readings.humidity": { $gt: humidityLimit } }
-        ]
-      })
+    const temperature = temperatureLimit === undefined ? 40 : Number(temperatureLimit);
+    const humidity = humidityLimit === undefined ? 80 : Number(humidityLimit);
+
+    if (!Number.isFinite(temperature) || !Number.isFinite(humidity)) {
+      return res.status(400).json({
+        success: false,
+        message: "Thresholds must be valid numbers"
+      });
+    }
+
+    const filter = {
+      $or: [
+        { "readings.temperature": { $gt: temperature } },
+        { "readings.humidity": { $gt: humidity } }
+      ]
+    };
+
+    if (deviceId) {
+      filter["metadata.deviceId"] = deviceId.trim();
+    }
+
+    if (startDate || endDate) {
+      filter.timestamp = {};
+
+      if (startDate) {
+        const start = new Date(startDate);
+        if (Number.isNaN(start.getTime())) {
+          return res.status(400).json({ success: false, message: "Invalid startDate" });
+        }
+        filter.timestamp.$gte = start;
+      }
+
+      if (endDate) {
+        const end = new Date(endDate);
+        if (Number.isNaN(end.getTime())) {
+          return res.status(400).json({ success: false, message: "Invalid endDate" });
+        }
+        filter.timestamp.$lte = end;
+      }
+
+      if (startDate && endDate && new Date(startDate) > new Date(endDate)) {
+        return res.status(400).json({
+          success: false,
+          message: "startDate must be before endDate"
+        });
+      }
+    }
+
+    const alerts = await mongoose.connection.db
+      .collection("telemetry")
+      .find(filter)
       .sort({ timestamp: -1 })
       .limit(100)
       .toArray();
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       alertCount: alerts.length,
-      thresholds: { temperatureLimit, humidityLimit },
+      filters: {
+        deviceId: deviceId || null,
+        startDate: startDate || null,
+        endDate: endDate || null,
+        temperatureLimit: temperature,
+        humidityLimit: humidity
+      },
       data: alerts
     });
   } catch (error) {
-    res.status(500).json({
+    console.error("Telemetry alerts error:", error.message);
+    return res.status(500).json({
       success: false,
       message: "Failed to fetch telemetry alerts"
     });
