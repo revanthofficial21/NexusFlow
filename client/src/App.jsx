@@ -1,6 +1,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import TelemetryDashboard from "./components/telemetry/TelemetryDashboard";
+import DashboardOverview from "./components/DashboardOverview";
 import FlowCanvas from "./components/graph/FlowCanvas";
 import { executeGraph } from "./services/compilerService";
 import {
@@ -33,9 +34,8 @@ function App() {
   const [executionError, setExecutionError] = useState("");
   const [backendConnected, setBackendConnected] = useState(false);
 
-  const [activePage, setActivePage] = useState("rule-builder");
+  const [activePage, setActivePage] = useState("dashboard");
 
-  // Data Sources demo state
   const [dataSources, setDataSources] = useState([
     {
       id: 1,
@@ -75,6 +75,7 @@ function App() {
   const loadSavedPipelines = useCallback(async () => {
     try {
       await fetchSavedPipelines();
+      setPipelineError("");
     } catch (error) {
       setBackendConnected(false);
       setPipelineError(
@@ -89,22 +90,34 @@ function App() {
 
   useEffect(() => {
     let active = true;
+
     const fetchInitialPipelines = async () => {
       try {
         const result = await getPipelines();
+
         if (!active) return;
+
         setSavedPipelines(result.pipelines || []);
         setBackendConnected(true);
       } catch (error) {
         if (!active) return;
+
         setBackendConnected(false);
-        setPipelineError(error.response?.data?.message || error.message || "Unable to retrieve saved pipelines.");
+        setPipelineError(
+          error.response?.data?.message ||
+            error.message ||
+            "Unable to retrieve saved pipelines."
+        );
       } finally {
         if (active) setPipelineLoading(false);
       }
     };
+
     fetchInitialPipelines();
-    return () => { active = false; };
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleSavePipeline = async () => {
@@ -162,7 +175,9 @@ function App() {
       const result = await getPipelineById(selectedPipelineId);
       const pipeline = result.pipeline;
 
-      if (!pipeline) throw new Error("Pipeline data not found.");
+      if (!pipeline) {
+        throw new Error("Pipeline data not found.");
+      }
 
       const restoredGraph = {
         nodes: pipeline.nodes || [],
@@ -297,8 +312,6 @@ function App() {
     }
   };
 
-  // Data Sources are currently frontend demo data.
-  // They are not persisted to MongoDB.
   const handleAddSource = () => {
     if (!sourceName.trim() || !sourceHost.trim()) {
       alert("Please enter source name and host.");
@@ -361,8 +374,6 @@ function App() {
     }
   };
 
-  // Demo only: this changes the displayed status.
-  // It does not contact a real device.
   const handleTestConnection = (id) => {
     setDataSources((sources) =>
       sources.map((source) =>
@@ -381,11 +392,9 @@ function App() {
 
   return (
     <div className="app">
-      {/* Header */}
       <header className="topbar">
         <div className="brand">
           <span className="brand-icon">N</span>
-
           <div>
             <h2>NexusFlow</h2>
             <p>Visual IoT Telemetry &amp; Rule Engine</p>
@@ -399,9 +408,17 @@ function App() {
       </header>
 
       <div className="workspace">
-        {/* Sidebar */}
         <aside className="sidebar">
           <h3>WORKSPACE</h3>
+
+          <button
+            className={`nav-item ${
+              activePage === "dashboard" ? "active" : ""
+            }`}
+            onClick={() => setActivePage("dashboard")}
+          >
+            ▦ Dashboard
+          </button>
 
           <button
             className={`nav-item ${
@@ -421,7 +438,6 @@ function App() {
             ▦ Data Sources
           </button>
 
-          <div className="nav-item">▦ Dashboard</div>
           <div className="nav-item">◉ Devices</div>
 
           <button
@@ -437,16 +453,16 @@ function App() {
 
           <div className="sidebar-bottom">
             <span className="status-dot"></span>
-
             {backendConnected
               ? "Backend connected"
               : "Backend not yet verified"}
           </div>
         </aside>
 
-        {/* Main Content */}
         <main className="main-content">
-          {activePage === "telemetry" ? (
+          {activePage === "dashboard" ? (
+            <DashboardOverview />
+          ) : activePage === "telemetry" ? (
             <TelemetryDashboard />
           ) : activePage === "data-sources" ? (
             <section className="data-sources-page">
@@ -468,7 +484,6 @@ function App() {
 
                 <div className="pipeline-form">
                   <label>Source Name</label>
-
                   <input
                     type="text"
                     placeholder="Enter source name"
@@ -479,7 +494,6 @@ function App() {
                   />
 
                   <label>Source Type</label>
-
                   <select
                     value={sourceType}
                     onChange={(event) =>
@@ -492,7 +506,6 @@ function App() {
                   </select>
 
                   <label>Host / URL</label>
-
                   <input
                     type="text"
                     placeholder="Enter host or URL"
@@ -536,10 +549,7 @@ function App() {
 
               <div className="source-grid">
                 {filteredDataSources.map((source) => (
-                  <article
-                    className="source-card"
-                    key={source.id}
-                  >
+                  <article className="source-card" key={source.id}>
                     <h3>{source.name}</h3>
                     <p>{source.type}</p>
                     <p>{source.host}</p>
@@ -583,7 +593,6 @@ function App() {
             </section>
           ) : (
             <>
-              {/* Rule Builder Page */}
               <div className="page-heading">
                 <div>
                   <h1>Visual Rule Builder</h1>
@@ -598,7 +607,6 @@ function App() {
 
                 <div className="pipeline-form">
                   <label>Pipeline Name</label>
-
                   <input
                     type="text"
                     value={pipelineName}
@@ -609,7 +617,6 @@ function App() {
                   />
 
                   <label>Description</label>
-
                   <input
                     type="text"
                     value={pipelineDescription}
@@ -620,7 +627,6 @@ function App() {
                   />
 
                   <label>Saved Pipelines</label>
-
                   <select
                     value={selectedPipelineId}
                     onChange={(event) => {
@@ -629,9 +635,7 @@ function App() {
                       setPipelineMessage("");
                     }}
                   >
-                    <option value="">
-                      Select a saved pipeline
-                    </option>
+                    <option value="">Select a saved pipeline</option>
 
                     {savedPipelines.map((pipeline) => (
                       <option
@@ -729,13 +733,9 @@ function App() {
                 <button
                   className="primary-button"
                   onClick={handleExecute}
-                  disabled={
-                    loading || graph.nodes.length === 0
-                  }
+                  disabled={loading || graph.nodes.length === 0}
                 >
-                  {loading
-                    ? "Executing..."
-                    : "▶ Execute Pipeline"}
+                  {loading ? "Executing..." : "▶ Execute Pipeline"}
                 </button>
               </div>
 
@@ -760,9 +760,7 @@ function App() {
 
                 <div>
                   <strong>
-                    {backendConnected
-                      ? "Connected"
-                      : "Not verified"}
+                    {backendConnected ? "Connected" : "Not verified"}
                   </strong>
                   <span>Backend</span>
                 </div>
@@ -817,16 +815,12 @@ function App() {
                       }}
                     >
                       <div>
-                        <strong>
-                          {executionResult.inputCount}
-                        </strong>
+                        <strong>{executionResult.inputCount}</strong>
                         <p>Input readings</p>
                       </div>
 
                       <div>
-                        <strong>
-                          {executionResult.outputCount}
-                        </strong>
+                        <strong>{executionResult.outputCount}</strong>
                         <p>Output readings</p>
                       </div>
                     </div>
@@ -860,5 +854,3 @@ function App() {
 }
 
 export default App;
-
-
