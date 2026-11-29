@@ -424,6 +424,116 @@ async function getTelemetryAlerts(req, res) {
 
 module.exports.getTelemetryAlerts = getTelemetryAlerts;
 
+
+async function getDeviceAnalytics(req, res) {
+  try {
+    const { deviceId } = req.params;
+    const { from, to } = req.query;
+
+    if (!deviceId?.trim()) {
+      return res.status(400).json({ success: false, message: "deviceId is required" });
+    }
+
+    const match = { "metadata.deviceId": deviceId };
+    const start = from ? new Date(from) : null;
+    const end = to ? new Date(to) : null;
+
+    if ((from && isNaN(start.getTime())) || (to && isNaN(end.getTime())) || (start && end && start > end)) {
+      return res.status(400).json({ success: false, message: "Invalid date range" });
+    }
+
+    if (start || end) {
+      match.timestamp = {};
+      if (start) match.timestamp.$gte = start;
+      if (end) match.timestamp.$lte = end;
+    }
+
+    const data = await mongoose.connection.db.collection("telemetry").aggregate([
+      { $match: match },
+      { $group: {
+        _id: "$metadata.deviceId",
+        deviceType: { $first: "$metadata.deviceType" },
+        location: { $first: "$metadata.location" },
+        totalReadings: { $sum: 1 },
+        avgTemperature: { $avg: "$readings.temperature" },
+        minTemperature: { $min: "$readings.temperature" },
+        maxTemperature: { $max: "$readings.temperature" },
+        avgHumidity: { $avg: "$readings.humidity" },
+        minHumidity: { $min: "$readings.humidity" },
+        maxHumidity: { $max: "$readings.humidity" },
+        firstTimestamp: { $min: "$timestamp" },
+        latestTimestamp: { $max: "$timestamp" }
+      }}
+    ]).toArray();
+
+    if (!data.length) {
+      return res.status(404).json({ success: false, message: "No telemetry readings found for this device" });
+    }
+
+    return res.json({ success: true, filters: { deviceId, from: from || null, to: to || null }, data: data[0] });
+  } catch (error) {
+    console.error("Device analytics error:", error.message);
+    return res.status(500).json({ success: false, message: "Failed to fetch device analytics" });
+  }
+}
+
+async function getDeviceTrends(req, res) {
+  try {
+    const { deviceId } = req.params;
+    const { interval = "day", from, to } = req.query;
+
+    if (!deviceId?.trim()) {
+      return res.status(400).json({ success: false, message: "deviceId is required" });
+    }
+    if (!["hour", "day"].includes(interval)) {
+      return res.status(400).json({ success: false, message: "interval must be hour or day" });
+    }
+
+    const start = from ? new Date(from) : null;
+    const end = to ? new Date(to) : null;
+
+    if ((from && isNaN(start.getTime())) || (to && isNaN(end.getTime())) || (start && end && start > end)) {
+      return res.status(400).json({ success: false, message: "Invalid date range" });
+    }
+
+    const match = { "metadata.deviceId": deviceId };
+    if (start || end) {
+      match.timestamp = {};
+      if (start) match.timestamp.$gte = start;
+      if (end) match.timestamp.$lte = end;
+    }
+
+    const format = interval === "hour" ? "%Y-%m-%d %H:00" : "%Y-%m-%d";
+
+    const data = await mongoose.connection.db.collection("telemetry").aggregate([
+      { $match: match },
+      { $group: {
+        _id: { $dateToString: { format, date: "$timestamp", timezone: "UTC" } },
+        totalReadings: { $sum: 1 },
+        avgTemperature: { $avg: "$readings.temperature" },
+        avgHumidity: { $avg: "$readings.humidity" },
+        avgPressure: { $avg: "$readings.pressure" }
+      }},
+      { $sort: { _id: 1 } },
+      { $project: {
+        _id: 0,
+        period: "$_id",
+        totalReadings: 1,
+        avgTemperature: 1,
+        avgHumidity: 1,
+        avgPressure: 1
+      }}
+    ]).toArray();
+
+    return res.json({ success: true, deviceId, interval, count: data.length, data });
+  } catch (error) {
+    console.error("Device trends error:", error.message);
+    return res.status(500).json({ success: false, message: "Failed to fetch device trends" });
+  }
+}
+
+module.exports.getDeviceAnalytics = getDeviceAnalytics;
+module.exports.getDeviceTrends = getDeviceTrends;
 async function exportTelemetryCSV(req, res) {
   try {
     const { deviceId, startDate, endDate } = req.query;
