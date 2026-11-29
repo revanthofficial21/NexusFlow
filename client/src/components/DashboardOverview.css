@@ -1,0 +1,32 @@
+.overview-dashboard {
+  padding: 28px;
+  color: #e2e8f0;
+}
+
+.overview-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 30px;
+}
+
+.overview-eyebrow {
+  color: #38bdf8;
+  font-size: 11px;
+  letter-spacing: 2px;
+  font-weight: 700;
+}
+
+.overview-heading h1 {
+  font-size: 28px;
+  margin: 10px 0;
+}
+
+.overview-heading p,
+.overview-device p {
+  color: #94a3b8;
+}
+
+.overview-status {
+  display: flex}

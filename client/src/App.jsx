@@ -1,6 +1,7 @@
 
 import { useCallback, useEffect, useState } from "react";
-
+import TelemetryDashboard from "./components/telemetry/TelemetryDashboard";
+import DashboardOverview from "./components/DashboardOverview";
 import FlowCanvas from "./components/graph/FlowCanvas";
 import { executeGraph } from "./services/compilerService";
 import { serializeGraph } from "./services/graphService";
@@ -86,18 +87,24 @@ function App() {
   const [executionError, setExecutionError] = useState("");
   const [backendConnected, setBackendConnected] = useState(false);
 
-  // Two views: the rule builder, and the telemetry dashboard that arrived from
-  // Vivek's branch.
-  const [view, setView] = useState("builder");
+  const [activePage, setActivePage] = useState("dashboard");
 
-  // Live rule matches, pushed over Socket.IO. "" = every alert, "false" = only
-  // the ones nobody has acknowledged yet.
-  const [alertFilter, setAlertFilter] = useState("");
-  const {
-    alerts: liveAlerts,
-    connected: alertsConnected,
-    acknowledge: acknowledgeAlert,
-  } = useAlerts({ acknowledged: alertFilter || undefined });
+  const [dataSources, setDataSources] = useState([
+    {
+      id: 1,
+      name: "Main MongoDB",
+      type: "MongoDB",
+      host: "localhost:27017",
+      status: "Connected",
+    },
+    {
+      id: 2,
+      name: "IoT MQTT Broker",
+      type: "MQTT",
+      host: "mqtt.example.com",
+      status: "Disconnected",
+    },
+  ]);
 
   // Live chart: one device, fed by the telemetry socket room.
   const [chartDevice, setChartDevice] = useState("turbine-01");
@@ -133,6 +140,7 @@ function App() {
       setPipelineMessage("");
 
       await fetchSavedPipelines();
+      setPipelineError("");
     } catch (error) {
       setBackendConnected(false);
 
@@ -149,18 +157,18 @@ function App() {
   // Fetch the saved pipelines once on mount. State is set after the await, not
   // synchronously in the effect body, which would cascade renders.
   useEffect(() => {
-    let cancelled = false;
+    let active = true;
 
-    const loadOnMount = async () => {
+    const fetchInitialPipelines = async () => {
       try {
         const result = await getPipelines();
 
-        if (cancelled) return;
+        if (!active) return;
 
         setSavedPipelines(result.pipelines || []);
         setBackendConnected(true);
       } catch (error) {
-        if (cancelled) return;
+        if (!active) return;
 
         setBackendConnected(false);
         setPipelineError(
@@ -168,13 +176,15 @@ function App() {
             error.message ||
             "Unable to retrieve saved pipelines."
         );
+      } finally {
+        if (active) setPipelineLoading(false);
       }
     };
 
-    loadOnMount();
+    fetchInitialPipelines();
 
     return () => {
-      cancelled = true;
+      active = false;
     };
   }, []);
 
@@ -446,14 +456,89 @@ function App() {
     }
   };
 
+  const handleAddSource = () => {
+    if (!sourceName.trim() || !sourceHost.trim()) {
+      alert("Please enter source name and host.");
+      return;
+    }
+
+    if (editingSourceId) {
+      setDataSources((sources) =>
+        sources.map((source) =>
+          source.id === editingSourceId
+            ? {
+                ...source,
+                name: sourceName.trim(),
+                type: sourceType,
+                host: sourceHost.trim(),
+                status: "Disconnected",
+              }
+            : source
+        )
+      );
+
+      setEditingSourceId(null);
+    } else {
+      setDataSources((sources) => [
+        ...sources,
+        {
+          id: Date.now(),
+          name: sourceName.trim(),
+          type: sourceType,
+          host: sourceHost.trim(),
+          status: "Disconnected",
+        },
+      ]);
+    }
+
+    setSourceName("");
+    setSourceHost("");
+    setSourceType("MongoDB");
+  };
+
+  const handleEditSource = (source) => {
+    setEditingSourceId(source.id);
+    setSourceName(source.name);
+    setSourceType(source.type);
+    setSourceHost(source.host);
+  };
+
+  const handleDeleteSource = (id) => {
+    if (window.confirm("Delete this data source?")) {
+      setDataSources((sources) =>
+        sources.filter((source) => source.id !== id)
+      );
+
+      if (editingSourceId === id) {
+        setEditingSourceId(null);
+        setSourceName("");
+        setSourceHost("");
+        setSourceType("MongoDB");
+      }
+    }
+  };
+
+  const handleTestConnection = (id) => {
+    setDataSources((sources) =>
+      sources.map((source) =>
+        source.id === id
+          ? { ...source, status: "Connected" }
+          : source
+      )
+    );
+  };
+
+  const filteredDataSources = dataSources.filter((source) =>
+    `${source.name} ${source.type} ${source.host}`
+      .toLowerCase()
+      .includes(sourceSearch.toLowerCase())
+  );
+
   return (
     <div className="app">
-
-      {/* Header */}
       <header className="topbar">
         <div className="brand">
           <span className="brand-icon">N</span>
-
           <div>
             <h2>NexusFlow</h2>
             <p>Visual IoT Telemetry & Rule Engine</p>
@@ -467,28 +552,26 @@ function App() {
       </header>
 
       <div className="workspace">
-
-        {/* Sidebar */}
         <aside className="sidebar">
           <h3>WORKSPACE</h3>
 
-          {[
-            { id: "builder", label: "⌘ Rule Builder" },
-            { id: "dashboard", label: "▦ Dashboard" },
-            { id: "devices", label: "◉ Devices" },
-            { id: "alerts", label: "♧ Alerts" },
-            { id: "overview", label: "▤ Overview" },
-          ].map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={`nav-item${view === item.id ? " active" : ""}`}
-              onClick={() => setView(item.id)}
-              aria-current={view === item.id ? "page" : undefined}
-            >
-              {item.label}
-            </button>
-          ))}
+          <button
+            className={`nav-item ${
+              activePage === "dashboard" ? "active" : ""
+            }`}
+            onClick={() => setActivePage("dashboard")}
+          >
+            ▦ Dashboard
+          </button>
+
+          <button
+            className={`nav-item ${
+              activePage === "rule-builder" ? "active" : ""
+            }`}
+            onClick={() => setActivePage("rule-builder")}
+          >
+            ⌘ Rule Builder
+          </button>
 
           <div className="alert-panel">
             <h3>
@@ -496,20 +579,7 @@ function App() {
               <span className={alertsConnected ? "dot-on" : "dot-off"} />
             </h3>
 
-            <div className="alert-filters">
-              <button
-                className={alertFilter === "" ? "active" : ""}
-                onClick={() => setAlertFilter("")}
-              >
-                All
-              </button>
-              <button
-                className={alertFilter === "false" ? "active" : ""}
-                onClick={() => setAlertFilter("false")}
-              >
-                Unacknowledged
-              </button>
-            </div>
+          <div className="nav-item">◉ Devices</div>
 
             {liveAlerts.length === 0 ? (
               <p className="muted">No alerts yet.</p>
@@ -545,85 +615,81 @@ function App() {
           </div>
         </aside>
 
-        {/* Main Content */}
         <main className="main-content">
-
-          {/* Page Heading */}
-          <div className="page-heading">
-            <div>
-              <h1>{PAGE_TITLES[view]?.title || "NexusFlow"}</h1>
-              <p>{PAGE_TITLES[view]?.subtitle || ""}</p>
-            </div>
-
-            <div className="view-switch">
-              {Object.entries(PAGE_TITLES).map(([id, page]) => (
-                <button
-                  key={id}
-                  className={view === id ? "active" : ""}
-                  onClick={() => setView(id)}
-                >
-                  {page.tab}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {view === "dashboard" && <TelemetryDashboard deviceId={chartDevice} />}
-
-          {view === "devices" && <DevicesView onSelect={setChartDevice} />}
-
-          {view === "alerts" && <AlertsView />}
-
-          {view === "overview" && <OverviewDashboard nodeTypes={NODE_LIBRARY} />}
-
-          <div style={{ display: view === "builder" ? "block" : "none" }}>
-
-          {/* Live telemetry */}
-          <section className="live-panel">
-            <div className="live-panel__head">
-              <h3>LIVE TELEMETRY</h3>
-
-              <div className="live-panel__controls">
-                <span className={telemetryConnected ? "dot-on" : "dot-off"} />
-                <input
-                  type="text"
-                  value={chartDevice}
-                  onChange={(event) => setChartDevice(event.target.value)}
-                  placeholder="device id"
-                  aria-label="device id"
-                />
-                <span className="muted">{livePoints.length} points</span>
-
-                <a
-                  className="export-link"
-                  href={`${import.meta.env.VITE_API_URL || "http://localhost:5000"}/api/telemetry/export?deviceId=${encodeURIComponent(chartDevice)}`}
-                  title="Download this device's readings as CSV"
-                >
-                  Export CSV
-                </a>
+          {activePage === "dashboard" ? (
+            <DashboardOverview />
+          ) : activePage === "telemetry" ? (
+            <TelemetryDashboard />
+          ) : activePage === "data-sources" ? (
+            <section className="data-sources-page">
+              <div className="page-heading">
+                <div>
+                  <h1>Data Sources</h1>
+                  <p>
+                    Manage and monitor your connected data sources.
+                  </p>
+                </div>
               </div>
             </div>
 
             <TelemetryChart points={livePoints} />
           </section>
 
-          {/* Devices */}
-          <section className="live-panel">
-            <div className="live-panel__head">
-              <h3>DEVICES</h3>
-              <span className="muted">pick one to chart it above</span>
-            </div>
+                <div className="pipeline-form">
+                  <label>Source Name</label>
+                  <input
+                    type="text"
+                    placeholder="Enter source name"
+                    value={sourceName}
+                    onChange={(event) =>
+                      setSourceName(event.target.value)
+                    }
+                  />
 
-            <DevicesPanel onSelect={setChartDevice} />
-          </section>
+                  <label>Source Type</label>
+                  <select
+                    value={sourceType}
+                    onChange={(event) =>
+                      setSourceType(event.target.value)
+                    }
+                  >
+                    <option>MongoDB</option>
+                    <option>MQTT</option>
+                    <option>HTTP/REST</option>
+                  </select>
 
-          {/* Pipeline Management */}
-          <section className="pipeline-manager">
-            <h3>PIPELINE MANAGEMENT</h3>
+                  <label>Host / URL</label>
+                  <input
+                    type="text"
+                    placeholder="Enter host or URL"
+                    value={sourceHost}
+                    onChange={(event) =>
+                      setSourceHost(event.target.value)
+                    }
+                  />
 
-            <div className="pipeline-form">
+                  <div className="pipeline-actions">
+                    <button onClick={handleAddSource}>
+                      {editingSourceId
+                        ? "Update Source"
+                        : "Add Source"}
+                    </button>
 
-              <label>Pipeline Name</label>
+                    {editingSourceId && (
+                      <button
+                        onClick={() => {
+                          setEditingSourceId(null);
+                          setSourceName("");
+                          setSourceHost("");
+                          setSourceType("MongoDB");
+                        }}
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
 
               <input
                 type="text"
@@ -634,7 +700,12 @@ function App() {
                 placeholder="Enter pipeline name"
               />
 
-              <label>Description</label>
+              <div className="source-grid">
+                {filteredDataSources.map((source) => (
+                  <article className="source-card" key={source.id}>
+                    <h3>{source.name}</h3>
+                    <p>{source.type}</p>
+                    <p>{source.host}</p>
 
               <input
                 type="text"
@@ -652,12 +723,205 @@ function App() {
                 onChange={(event) => {
                   const id = event.target.value;
 
-                  setSelectedPipelineId(id);
-                  setSelectedPipeline(
-                    savedPipelines.find((item) => item._id === id) || null
-                  );
-                  setPipelineError("");
-                  setPipelineMessage("");
+                      <button
+                        onClick={() =>
+                          handleDeleteSource(source.id)
+                        }
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </article>
+                ))}
+
+                {filteredDataSources.length === 0 && (
+                  <p>No data sources found.</p>
+                )}
+              </div>
+            </section>
+          ) : (
+            <>
+              <div className="page-heading">
+                <div>
+                  <h1>Visual Rule Builder</h1>
+                  <p>
+                    Build and manage your IoT data pipelines visually.
+                  </p>
+                </div>
+              </div>
+
+              <section className="pipeline-manager">
+                <h3>PIPELINE MANAGEMENT</h3>
+
+                <div className="pipeline-form">
+                  <label>Pipeline Name</label>
+                  <input
+                    type="text"
+                    value={pipelineName}
+                    onChange={(event) =>
+                      setPipelineName(event.target.value)
+                    }
+                    placeholder="Enter pipeline name"
+                  />
+
+                  <label>Description</label>
+                  <input
+                    type="text"
+                    value={pipelineDescription}
+                    onChange={(event) =>
+                      setPipelineDescription(event.target.value)
+                    }
+                    placeholder="Enter pipeline description"
+                  />
+
+                  <label>Saved Pipelines</label>
+                  <select
+                    value={selectedPipelineId}
+                    onChange={(event) => {
+                      setSelectedPipelineId(event.target.value);
+                      setPipelineError("");
+                      setPipelineMessage("");
+                    }}
+                  >
+                    <option value="">Select a saved pipeline</option>
+
+                    {savedPipelines.map((pipeline) => (
+                      <option
+                        key={pipeline._id}
+                        value={pipeline._id}
+                      >
+                        {pipeline.name}
+                      </option>
+                    ))}
+                  </select>
+
+                  <div className="pipeline-actions">
+                    <button
+                      onClick={handleSavePipeline}
+                      disabled={pipelineLoading}
+                    >
+                      💾 Save New
+                    </button>
+
+                    <button
+                      onClick={handleLoadPipeline}
+                      disabled={
+                        pipelineLoading || !selectedPipelineId
+                      }
+                    >
+                      📂 Load
+                    </button>
+
+                    <button
+                      onClick={handleUpdatePipeline}
+                      disabled={
+                        pipelineLoading || !selectedPipelineId
+                      }
+                    >
+                      ✏️ Update
+                    </button>
+
+                    <button
+                      onClick={handleDeletePipeline}
+                      disabled={
+                        pipelineLoading || !selectedPipelineId
+                      }
+                    >
+                      🗑️ Delete
+                    </button>
+
+                    <button
+                      onClick={loadSavedPipelines}
+                      disabled={pipelineLoading}
+                    >
+                      ↻ Refresh
+                    </button>
+                  </div>
+
+                  {pipelineLoading && (
+                    <p>Processing pipeline request...</p>
+                  )}
+
+                  {pipelineMessage && (
+                    <p className="pipeline-success">
+                      ✓ {pipelineMessage}
+                    </p>
+                  )}
+
+                  {pipelineError && (
+                    <p className="pipeline-error">
+                      {pipelineError}
+                    </p>
+                  )}
+
+                  <p className="pipeline-count">
+                    {savedPipelines.length} pipelines saved in MongoDB
+                  </p>
+                </div>
+              </section>
+
+              <div className="pipeline-info">
+                <div>
+                  <span className="label">PIPELINE NAME</span>
+                  <h3>{pipelineName}</h3>
+                </div>
+
+                <div className="pipeline-status">
+                  <span className="status-dot"></span>
+                  Draft Pipeline
+                </div>
+              </div>
+
+              <div className="canvas-heading">
+                <div>
+                  <h3>Pipeline Canvas</h3>
+                  <span>Drag nodes and connect them</span>
+                </div>
+
+                <button
+                  className="primary-button"
+                  onClick={handleExecute}
+                  disabled={loading || graph.nodes.length === 0}
+                >
+                  {loading ? "Executing..." : "▶ Execute Pipeline"}
+                </button>
+              </div>
+
+              <section className="canvas-container">
+                <FlowCanvas
+                  key={canvasKey}
+                  initialGraph={canvasInitialGraph}
+                  onGraphChange={handleGraphChange}
+                />
+              </section>
+
+              <div className="bottom-info">
+                <div>
+                  <strong>{graph.nodes.length}</strong>
+                  <span>Nodes</span>
+                </div>
+
+                <div>
+                  <strong>{graph.edges.length}</strong>
+                  <span>Connections</span>
+                </div>
+
+                <div>
+                  <strong>
+                    {backendConnected ? "Connected" : "Not verified"}
+                  </strong>
+                  <span>Backend</span>
+                </div>
+              </div>
+
+              <section
+                style={{
+                  marginTop: "24px",
+                  padding: "20px",
+                  background: "#111827",
+                  border: "1px solid #334155",
+                  borderRadius: "12px",
+                  color: "#fff",
                 }}
               >
                 <option value="">
@@ -892,10 +1156,45 @@ function App() {
                   }}
                 >
                   <div>
-                    <strong>
-                      {executionResult.inputCount}
-                    </strong>
-                    <p>Input readings</p>
+                    <p style={{ color: "#4ade80" }}>
+                      ✓ {executionResult.message}
+                    </p>
+
+                    <div
+                      style={{
+                        display: "flex",
+                        gap: "30px",
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <div>
+                        <strong>{executionResult.inputCount}</strong>
+                        <p>Input readings</p>
+                      </div>
+
+                      <div>
+                        <strong>{executionResult.outputCount}</strong>
+                        <p>Output readings</p>
+                      </div>
+                    </div>
+
+                    <h4>Processed Sensor Values</h4>
+
+                    <pre
+                      style={{
+                        background: "#020617",
+                        padding: "14px",
+                        borderRadius: "8px",
+                        overflowX: "auto",
+                        color: "#4ade80",
+                      }}
+                    >
+                      {JSON.stringify(
+                        executionResult.results,
+                        null,
+                        2
+                      )}
+                    </pre>
                   </div>
 
                   <div>
