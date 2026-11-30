@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useState } from "react";
 import TelemetryDashboard from "./components/telemetry/TelemetryDashboard";
 import DashboardOverview from "./components/DashboardOverview";
+import DeviceHealth from "./components/DeviceHealth";
+import AlertsDashboard from "./components/AlertsDashboard";
 import FlowCanvas from "./components/graph/FlowCanvas";
 import { executeGraph } from "./services/compilerService";
 import {
@@ -417,7 +419,7 @@ function App() {
             }`}
             onClick={() => setActivePage("dashboard")}
           >
-            ▦ Dashboard
+            Ã¢â€“Â¦ Dashboard
           </button>
 
           <button
@@ -426,7 +428,7 @@ function App() {
             }`}
             onClick={() => setActivePage("rule-builder")}
           >
-            ⌘ Rule Builder
+            Ã¢Å’Ëœ Rule Builder
           </button>
 
           <button
@@ -435,10 +437,10 @@ function App() {
             }`}
             onClick={() => setActivePage("data-sources")}
           >
-            ▦ Data Sources
+            Ã¢â€“Â¦ Data Sources
           </button>
 
-          <div className="nav-item">◉ Devices</div>
+          <button className={`nav-item ${activePage === "devices" ? "active" : ""}`} onClick={() => setActivePage("devices")}>Devices</button>
 
           <button
             className={`nav-item ${
@@ -446,10 +448,10 @@ function App() {
             }`}
             onClick={() => setActivePage("telemetry")}
           >
-            ⚡ Telemetry
+            Ã¢Å¡Â¡ Telemetry
           </button>
 
-          <div className="nav-item">♧ Alerts</div>
+          <button className={`nav-item ${activePage === "alerts" ? "active" : ""}`} onClick={() => setActivePage("alerts")}>Alerts</button>
 
           <div className="sidebar-bottom">
             <span className="status-dot"></span>
@@ -460,7 +462,11 @@ function App() {
         </aside>
 
         <main className="main-content">
-          {activePage === "dashboard" ? (
+          {activePage === "devices" ? (
+            <DeviceHealth />
+          ) : activePage === "alerts" ? (
+            <AlertsDashboard />
+          ) : activePage === "dashboard" ? (
             <DashboardOverview />
           ) : activePage === "telemetry" ? (
             <TelemetryDashboard />
@@ -652,7 +658,7 @@ function App() {
                       onClick={handleSavePipeline}
                       disabled={pipelineLoading}
                     >
-                      💾 Save New
+                      Ã°Å¸â€™Â¾ Save New
                     </button>
 
                     <button
@@ -661,7 +667,7 @@ function App() {
                         pipelineLoading || !selectedPipelineId
                       }
                     >
-                      📂 Load
+                      Ã°Å¸â€œâ€š Load
                     </button>
 
                     <button
@@ -670,7 +676,7 @@ function App() {
                         pipelineLoading || !selectedPipelineId
                       }
                     >
-                      ✏️ Update
+                      Ã¢Å“ÂÃ¯Â¸Â Update
                     </button>
 
                     <button
@@ -679,14 +685,14 @@ function App() {
                         pipelineLoading || !selectedPipelineId
                       }
                     >
-                      🗑️ Delete
+                      Ã°Å¸â€”â€˜Ã¯Â¸Â Delete
                     </button>
 
                     <button
                       onClick={loadSavedPipelines}
                       disabled={pipelineLoading}
                     >
-                      ↻ Refresh
+                      Ã¢â€ Â» Refresh
                     </button>
                   </div>
 
@@ -696,7 +702,7 @@ function App() {
 
                   {pipelineMessage && (
                     <p className="pipeline-success">
-                      ✓ {pipelineMessage}
+                      Ã¢Å“â€œ {pipelineMessage}
                     </p>
                   )}
 
@@ -735,7 +741,7 @@ function App() {
                   onClick={handleExecute}
                   disabled={loading || graph.nodes.length === 0}
                 >
-                  {loading ? "Executing..." : "▶ Execute Pipeline"}
+                  {loading ? "Executing..." : "Ã¢â€“Â¶ Execute Pipeline"}
                 </button>
               </div>
 
@@ -804,7 +810,7 @@ function App() {
                 {executionResult && (
                   <div>
                     <p style={{ color: "#4ade80" }}>
-                      ✓ {executionResult.message}
+                      Ã¢Å“â€œ {executionResult.message}
                     </p>
 
                     <div
@@ -854,3 +860,4 @@ function App() {
 }
 
 export default App;
+
