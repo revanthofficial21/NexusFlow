@@ -229,7 +229,7 @@ export default function DevicesView({ onSelect }) {
           <span className="muted">pick one to chart it</span>
         </div>
 
-        <DevicesPanel onSelect={onSelect} />
+        <DevicesPanel onSelect={onSelect} registry={registry} />
       </section>
     </div>
   );

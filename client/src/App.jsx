@@ -10,6 +10,8 @@ import OverviewDashboard from "./components/dashboard/OverviewDashboard";
 import DevicesView from "./components/DevicesView";
 import AlertsView from "./components/AlertsView";
 import { NODE_LIBRARY } from "./components/graph/nodeLibrary";
+import { useDevices } from "./hooks/useDevices";
+import { deviceLabel } from "./services/deviceNames";
 import { useTelemetry } from "./hooks/useTelemetry";
 import { useEdgeActivity } from "./hooks/useEdgeActivity";
 import TelemetryChart from "./components/TelemetryChart";
@@ -101,6 +103,7 @@ function App() {
 
   // Live chart: one device, fed by the telemetry socket room.
   const [chartDevice, setChartDevice] = useState("turbine-01");
+  const { devices: knownDevices, byId: deviceRegistry } = useDevices();
   const { points: livePoints, connected: telemetryConnected } = useTelemetry({
     deviceId: chartDevice,
   });
@@ -591,7 +594,22 @@ function App() {
                   onChange={(event) => setChartDevice(event.target.value)}
                   placeholder="device id"
                   aria-label="device id"
+                  list="known-devices"
                 />
+                <datalist id="known-devices">
+                  {knownDevices.map((device) => (
+                    <option key={device.deviceId} value={device.deviceId}>
+                      {deviceLabel(deviceRegistry, device.deviceId)}
+                    </option>
+                  ))}
+                </datalist>
+
+                {deviceLabel(deviceRegistry, chartDevice) !== chartDevice && (
+                  <span className="device-name">
+                    {deviceLabel(deviceRegistry, chartDevice)}
+                  </span>
+                )}
+
                 <span className="muted">{livePoints.length} points</span>
 
                 <a

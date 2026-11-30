@@ -20,7 +20,7 @@ const timeAgo = (timestamp) => {
  * Device rollup straight from GET /api/telemetry/stats - reading counts, average
  * and peak temperature, and when each device was last heard from.
  */
-export default function DevicesPanel({ onSelect, refreshKey = 0 }) {
+export default function DevicesPanel({ onSelect, refreshKey = 0, registry = {} }) {
   const [devices, setDevices] = useState([]);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -73,7 +73,7 @@ export default function DevicesPanel({ onSelect, refreshKey = 0 }) {
           onClick={() => onSelect?.(device._id)}
         >
           <div className="device-card__head">
-            <strong>{device._id}</strong>
+            <strong>{registry[device._id]?.name || device._id}</strong>
             <span className="muted">{device.location || "-"}</span>
           </div>
 
