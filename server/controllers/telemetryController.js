@@ -534,6 +534,76 @@ async function getDeviceTrends(req, res) {
 
 module.exports.getDeviceAnalytics = getDeviceAnalytics;
 module.exports.getDeviceTrends = getDeviceTrends;
+
+async function getTelemetryDataQuality(req, res) {
+  try {
+    const { deviceId, from, to } = req.query;
+    const match = {};
+
+    if (deviceId) match["metadata.deviceId"] = deviceId.trim();
+
+    const start = from ? new Date(from) : null;
+    const end = to ? new Date(to) : null;
+
+    if ((from && isNaN(start.getTime())) || (to && isNaN(end.getTime())) || (start && end && start > end)) {
+      return res.status(400).json({ success: false, message: "Invalid date range" });
+    }
+
+    if (start || end) {
+      match.timestamp = {};
+      if (start) match.timestamp.$gte = start;
+      if (end) match.timestamp.$lte = end;
+    }
+
+    const data = await mongoose.connection.db.collection("telemetry").aggregate([
+      { $match: match },
+      {
+        $group: {
+          _id: "$metadata.deviceId",
+          totalReadings: { $sum: 1 },
+          missingTemperature: { $sum: { $cond: [{ $eq: [{ $type: "$readings.temperature" }, "missing"] }, 1, 0] } },
+          missingHumidity: { $sum: { $cond: [{ $eq: [{ $type: "$readings.humidity" }, "missing"] }, 1, 0] } },
+          validTemperature: { $sum: { $cond: [{ $isNumber: "$readings.temperature" }, 1, 0] } },
+          validHumidity: { $sum: { $cond: [{ $isNumber: "$readings.humidity" }, 1, 0] } }
+        }
+      },
+      {
+        $project: {
+          _id: 0,
+          deviceId: "$_id",
+          totalReadings: 1,
+          missingTemperature: 1,
+          missingHumidity: 1,
+          validTemperature: 1,
+          validHumidity: 1,
+          completenessPercentage: {
+            $round: [{
+              $multiply: [{
+                $divide: [
+                  { $add: ["$validTemperature", "$validHumidity"] },
+                  { $multiply: ["$totalReadings", 2] }
+                ]
+              }, 100]
+            }, 2]
+          }
+        }
+      },
+      { $sort: { deviceId: 1 } }
+    ]).toArray();
+
+    return res.json({
+      success: true,
+      filters: { deviceId: deviceId || null, from: from || null, to: to || null },
+      deviceCount: data.length,
+      data
+    });
+  } catch (error) {
+    console.error("Telemetry data quality error:", error.message);
+    return res.status(500).json({ success: false, message: "Failed to calculate telemetry data quality" });
+  }
+}
+
+module.exports.getTelemetryDataQuality = getTelemetryDataQuality;
 async function exportTelemetryCSV(req, res) {
   try {
     const { deviceId, startDate, endDate } = req.query;

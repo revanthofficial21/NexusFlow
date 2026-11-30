@@ -11,6 +11,7 @@ const {
   getTelemetryAlerts,
   getDeviceAnalytics,
   getDeviceTrends,
+  getTelemetryDataQuality,
   exportTelemetryCSV
 } = require("../controllers/telemetryController");
 
@@ -24,5 +25,6 @@ router.get("/device-status", getDeviceStatus);
 router.get("/alerts", getTelemetryAlerts);
 router.get("/device/:deviceId/analytics", getDeviceAnalytics);
 router.get("/device/:deviceId/trends", getDeviceTrends);
+router.get("/data-quality", getTelemetryDataQuality);
 router.get("/export", exportTelemetryCSV);
 module.exports = router;
