@@ -520,6 +520,55 @@ const server = app.listen(0, async () => {
     assert.match(body.message, /before/);
     console.log("Test 40 passed: quality rejects an inverted date range");
 
+    // 27. The merged analysis endpoints: params are checked before any query.
+    res = await fetch(`${base}/api/telemetry/compare?deviceIds=a&deviceIds=b`);
+    body = await res.json();
+
+    assert.strictEqual(res.status, 400, "a repeated deviceIds must not become a 500");
+    assert.match(body.message, /comma-separated/);
+    console.log("Test 41 passed: a repeated deviceIds param is rejected, not crashed");
+
+    res = await fetch(`${base}/api/telemetry/compare`);
+    assert.strictEqual(res.status, 400);
+    console.log("Test 42 passed: compare without deviceIds is a 400");
+
+    res = await fetch(`${base}/api/telemetry/compare?deviceIds=one`);
+    body = await res.json();
+    assert.strictEqual(res.status, 400);
+    assert.match(body.message, /2 and 10/);
+    console.log("Test 43 passed: compare needs at least two devices");
+
+    res = await fetch(`${base}/api/telemetry/compare?deviceIds=a,b`);
+    assert.strictEqual(res.status, 503, "with valid params it reaches the database");
+    console.log("Test 44 passed: compare with valid params fails closed without a database");
+
+    // -50 is a legitimate threshold (cold storage); -200 is not.
+    res = await fetch(`${base}/api/telemetry/alerts?temperatureLimit=-200`);
+    body = await res.json();
+    assert.strictEqual(res.status, 400);
+    assert.match(body.message, /temperatureLimit/);
+    console.log("Test 45 passed: an out-of-range temperature threshold is rejected");
+
+    res = await fetch(`${base}/api/telemetry/alerts?humidityLimit=150`);
+    body = await res.json();
+    assert.strictEqual(res.status, 400);
+    assert.match(body.message, /humidityLimit/);
+    console.log("Test 45b passed: a humidity threshold above 100 is rejected");
+
+    res = await fetch(`${base}/api/telemetry/alerts?temperatureLimit=abc`);
+    assert.strictEqual(res.status, 400);
+    console.log("Test 46 passed: a non-numeric threshold is rejected");
+
+    res = await fetch(`${base}/api/telemetry/device/turbine-01/analytics?from=nope`);
+    assert.strictEqual(res.status, 400);
+    console.log("Test 47 passed: analytics rejects an invalid date");
+
+    res = await fetch(`${base}/api/telemetry/device/turbine-01/trends?interval=week`);
+    body = await res.json();
+    assert.strictEqual(res.status, 400);
+    assert.match(body.message, /hour or day/);
+    console.log("Test 48 passed: trends rejects an unknown interval");
+
     console.log("\nAll HTTP tests passed!");
   } catch (error) {
     console.error("HTTP test failed:", error.message);

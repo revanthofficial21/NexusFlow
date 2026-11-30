@@ -557,6 +557,14 @@ async function getTelemetryAlerts(req, res) {
       return res.status(400).json({ success: false, message: "Thresholds must be valid numbers" });
     }
 
+    // A negative threshold would match every reading, which is never what was meant.
+    if (temperatureLimit < -100 || temperatureLimit > 1000 || humidityLimit < 0 || humidityLimit > 100) {
+      return res.status(400).json({
+        success: false,
+        message: "temperatureLimit must be between -100 and 1000, humidityLimit between 0 and 100",
+      });
+    }
+
     const query = {
       $or: [
         { "readings.temperature": { $gt: temperatureLimit } },
@@ -615,7 +623,7 @@ async function getDeviceAnalytics(req, res) {
       return res.status(400).json({ success: false, message: "deviceId is required" });
     }
 
-    const query = { "metadata.deviceId": deviceId };
+    const query = { "metadata.deviceId": deviceId.trim() };
     const start = from ? new Date(from) : null;
     const end = to ? new Date(to) : null;
 
@@ -646,6 +654,9 @@ async function getDeviceAnalytics(req, res) {
           avgHumidity: { $avg: "$readings.humidity" },
           minHumidity: { $min: "$readings.humidity" },
           maxHumidity: { $max: "$readings.humidity" },
+          avgPressure: { $avg: "$readings.pressure" },
+          minPressure: { $min: "$readings.pressure" },
+          maxPressure: { $max: "$readings.pressure" },
           firstTimestamp: { $min: "$timestamp" },
           latestTimestamp: { $max: "$timestamp" }
         }
@@ -712,6 +723,8 @@ async function getDeviceTrends(req, res) {
         }
       },
       { $sort: { _id: 1 } },
+      // Five years of hourly buckets is 43,000 rows; a chart cannot use them.
+      { $limit: 2000 },
       {
         $project: {
           _id: 0,
@@ -741,7 +754,16 @@ async function getDeviceTrends(req, res) {
 async function getDeviceComparison(req, res) {
   try {
     const { deviceIds, from, to } = req.query;
-    if (!deviceIds) return res.status(400).json({ success: false, message: "Provide at least two deviceIds separated by commas" });
+
+    // A repeated param arrives as an array, and .split would throw a 500.
+    if (typeof deviceIds !== "string") {
+      return res.status(400).json({
+        success: false,
+        message: "deviceIds must be a single comma-separated value",
+      });
+    }
+
+    if (!deviceIds.trim()) return res.status(400).json({ success: false, message: "Provide at least two deviceIds separated by commas" });
 
     const ids = [...new Set(deviceIds.split(",").map(id => id.trim()).filter(Boolean))];
     if (ids.length < 2 || ids.length > 10) return res.status(400).json({ success: false, message: "Compare between 2 and 10 devices" });
@@ -784,6 +806,8 @@ async function getDeviceComparison(req, res) {
     return res.status(200).json({
       success: true,
       comparedDevices: ids.length,
+      // Some ids may have no readings; say how many actually answered.
+      foundDevices: data.length,
       filters: { deviceIds: ids, from: from || null, to: to || null },
       data
     });
