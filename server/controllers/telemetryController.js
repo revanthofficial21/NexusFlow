@@ -604,6 +604,105 @@ async function getTelemetryDataQuality(req, res) {
 }
 
 module.exports.getTelemetryDataQuality = getTelemetryDataQuality;
+
+async function getTelemetryAnomalies(req, res) {
+  try {
+    const { deviceId, from, to } = req.query;
+    const filter = {};
+
+    if (deviceId?.trim()) filter["metadata.deviceId"] = deviceId.trim();
+
+    if (from || to) {
+      filter.timestamp = {};
+      if (from) {
+        const start = new Date(from);
+        if (Number.isNaN(start.getTime())) return res.status(400).json({ success: false, message: "Invalid from date" });
+        filter.timestamp.$gte = start;
+      }
+      if (to) {
+        const end = new Date(to);
+        if (Number.isNaN(end.getTime())) return res.status(400).json({ success: false, message: "Invalid to date" });
+        end.setHours(23, 59, 59, 999);
+        filter.timestamp.$lte = end;
+      }
+      if (from && to && new Date(from) > new Date(to)) {
+        return res.status(400).json({ success: false, message: "from must be before to" });
+      }
+    }
+
+    const records = await mongoose.connection.db.collection("telemetry")
+      .find(filter).sort({ timestamp: 1 }).limit(10000).toArray();
+
+    const fields = ["temperature", "humidity"];
+    const deviceStats = {};
+
+    for (const record of records) {
+      const id = record.metadata?.deviceId || "Unknown";
+      if (!deviceStats[id]) deviceStats[id] = {};
+      for (const field of fields) {
+        const value = record.readings?.[field];
+        if (typeof value !== "number" || !Number.isFinite(value)) continue;
+        if (!deviceStats[id][field]) deviceStats[id][field] = [];
+        deviceStats[id][field].push(value);
+      }
+    }
+
+    const baselines = {};
+    for (const [id, measurements] of Object.entries(deviceStats)) {
+      baselines[id] = {};
+      for (const [field, values] of Object.entries(measurements)) {
+        if (values.length < 5) continue;
+        const average = values.reduce((sum, value) => sum + value, 0) / values.length;
+        const variance = values.reduce((sum, value) => sum + Math.pow(value - average, 2), 0) / values.length;
+        baselines[id][field] = { average, standardDeviation: Math.sqrt(variance), sampleCount: values.length };
+      }
+    }
+
+    const anomalies = [];
+    for (const record of records) {
+      const id = record.metadata?.deviceId || "Unknown";
+      for (const field of fields) {
+        const value = record.readings?.[field];
+        const baseline = baselines[id]?.[field];
+        if (!baseline || typeof value !== "number" || !Number.isFinite(value) || baseline.standardDeviation === 0) continue;
+
+        const zScore = Math.abs(value - baseline.average) / baseline.standardDeviation;
+        if (zScore < 2) continue;
+
+        anomalies.push({
+          deviceId: id,
+          timestamp: record.timestamp,
+          field,
+          value,
+          average: Number(baseline.average.toFixed(2)),
+          standardDeviation: Number(baseline.standardDeviation.toFixed(2)),
+          zScore: Number(zScore.toFixed(2)),
+          severity: zScore >= 3 ? "high" : "medium"
+        });
+      }
+    }
+
+    anomalies.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+
+    return res.json({
+      success: true,
+      filters: { deviceId: deviceId || null, from: from || null, to: to || null },
+      totalReadingsAnalyzed: records.length,
+      anomalyCount: anomalies.length,
+      severityCounts: {
+        high: anomalies.filter(item => item.severity === "high").length,
+        medium: anomalies.filter(item => item.severity === "medium").length
+      },
+      data: anomalies
+    });
+  } catch (error) {
+    console.error("Telemetry anomaly detection error:", error.message);
+    return res.status(500).json({ success: false, message: "Failed to detect telemetry anomalies" });
+  }
+}
+
+module.exports.getTelemetryAnomalies = getTelemetryAnomalies;
+
 async function exportTelemetryCSV(req, res) {
   try {
     const { deviceId, startDate, endDate } = req.query;
