@@ -242,6 +242,23 @@ async function main() {
       `got ${exported.status}`
     );
 
+    // Analysis endpoints: nothing to flag in four clean points, but they must answer.
+    const quality = await call("GET", `/api/telemetry/quality?deviceId=${deviceId}`);
+    check("GET /api/telemetry/quality returns 200", quality.status === 200, `got ${quality.status}`);
+    check(
+      "quality reports the readings it saw",
+      quality.body?.summary?.readings === 4,
+      `got ${quality.body?.summary?.readings}`
+    );
+
+    const anomalies = await call("GET", `/api/telemetry/anomalies?deviceId=${deviceId}`);
+    check("GET /api/telemetry/anomalies returns 200", anomalies.status === 200, `got ${anomalies.status}`);
+    check(
+      "anomalies reports how many readings it scanned",
+      anomalies.body?.readingsScanned === 4,
+      `got ${anomalies.body?.readingsScanned}`
+    );
+
     // Device registry: name a device that is already reporting.
     const named = await call("PUT", `/api/devices/${deviceId}`, {
       name: "Smoke turbine",

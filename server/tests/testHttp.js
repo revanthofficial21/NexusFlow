@@ -499,6 +499,27 @@ const server = app.listen(0, async () => {
     assert.strictEqual(res.status, 503, "a single read needs a database too");
     console.log("Test 37 passed: GET /api/devices/:id fails closed without a database");
 
+    // 26. Analysis endpoints: validation first, then fail closed.
+    for (const analysisPath of ["/api/telemetry/anomalies", "/api/telemetry/quality"]) {
+      res = await fetch(`${base}${analysisPath}`);
+      assert.strictEqual(res.status, 503, `${analysisPath} needs a database`);
+    }
+    console.log("Test 38 passed: anomalies and quality fail closed without a database");
+
+    res = await fetch(`${base}/api/telemetry/anomalies?startDate=nope`);
+    body = await res.json();
+    assert.strictEqual(res.status, 400);
+    assert.match(body.message, /startDate is not a valid date/);
+    console.log("Test 39 passed: anomalies rejects an invalid date");
+
+    res = await fetch(
+      `${base}/api/telemetry/quality?startDate=2030-01-01&endDate=2020-01-01`
+    );
+    body = await res.json();
+    assert.strictEqual(res.status, 400);
+    assert.match(body.message, /before/);
+    console.log("Test 40 passed: quality rejects an inverted date range");
+
     console.log("\nAll HTTP tests passed!");
   } catch (error) {
     console.error("HTTP test failed:", error.message);

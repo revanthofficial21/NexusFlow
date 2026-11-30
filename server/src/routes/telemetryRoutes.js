@@ -13,6 +13,8 @@ const {
   getDeviceComparison,
   getDeviceTrends,
   exportTelemetryCSV,
+  getTelemetryAnomalies,
+  getTelemetryQuality,
 } = require("../controllers/telemetryController");
 
 const router = express.Router();
@@ -31,6 +33,10 @@ router.get("/alerts", getTelemetryAlerts);
 router.get("/device/:deviceId/analytics", getDeviceAnalytics);
 router.get("/device/:deviceId/trends", getDeviceTrends);
 router.get("/export", exportTelemetryCSV);
+
+// Analysis over what is already stored.
+router.get("/anomalies", getTelemetryAnomalies);
+router.get("/quality", getTelemetryQuality);
 
 module.exports = router;
 

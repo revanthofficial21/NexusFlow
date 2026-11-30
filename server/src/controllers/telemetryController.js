@@ -794,6 +794,299 @@ async function getDeviceComparison(req, res) {
   }
 }
 
+
+/**
+ * Readings that sit far from their device's own baseline.
+ *
+ * A z-score against the mean and standard deviation of the same device and field,
+ * rather than a fixed threshold: 92C is normal for a turbine and alarming for a cold
+ * store, and a rule engine already covers fixed thresholds. This is the "something
+ * changed" view.
+ */
+async function getTelemetryAnomalies(req, res) {
+  const deviceId = req.query.deviceId;
+  const start = parseDateParam(req.query.startDate, "startDate");
+  const end = parseDateParam(req.query.endDate, "endDate");
+
+  if (start.error || end.error) {
+    return res.status(400).json({ success: false, message: start.error || end.error });
+  }
+
+  if (start.value && end.value && start.value > end.value) {
+    return res.status(400).json({ success: false, message: "startDate must be before endDate" });
+  }
+
+  const requestedZ = Number(req.query.threshold);
+  const threshold = Number.isFinite(requestedZ)
+    ? Math.min(Math.max(requestedZ, 1), 6)
+    : 2;
+
+  const requestedWindow = Number(req.query.limit);
+  const window = Number.isFinite(requestedWindow)
+    ? Math.min(Math.max(Math.trunc(requestedWindow), 10), 10000)
+    : 2000;
+
+  const FIELDS = ["temperature", "humidity", "pressure"];
+
+  try {
+    const query = {};
+
+    if (deviceId) query["metadata.deviceId"] = deviceId;
+
+    if (start.value || end.value) {
+      query.timestamp = {
+        ...(start.value ? { $gte: start.value } : {}),
+        ...(end.value ? { $lte: end.value } : {}),
+      };
+    }
+
+    // Oldest first: the baseline is built from the same window it is applied to.
+    const records = await Telemetry.find(query)
+      .sort({ timestamp: 1 })
+      .limit(window)
+      .lean();
+
+    // mean and standard deviation per device per field
+    const samples = new Map();
+
+    for (const record of records) {
+      const id = record.metadata?.deviceId || "unknown";
+
+      for (const field of FIELDS) {
+        const value = record.readings?.[field];
+
+        if (typeof value !== "number" || !Number.isFinite(value)) continue;
+
+        const key = `${id}:${field}`;
+        const bucket = samples.get(key) || { id, field, values: [] };
+
+        bucket.values.push(value);
+        samples.set(key, bucket);
+      }
+    }
+
+    const baselines = new Map();
+
+    for (const [key, bucket] of samples) {
+      // Five points is the least that can say anything about a spread.
+      if (bucket.values.length < 5) continue;
+
+      const mean = bucket.values.reduce((total, value) => total + value, 0) / bucket.values.length;
+      const variance =
+        bucket.values.reduce((total, value) => total + (value - mean) ** 2, 0) /
+        bucket.values.length;
+
+      baselines.set(key, {
+        deviceId: bucket.id,
+        field: bucket.field,
+        mean,
+        standardDeviation: Math.sqrt(variance),
+        sampleCount: bucket.values.length,
+      });
+    }
+
+    const anomalies = [];
+
+    for (const record of records) {
+      const id = record.metadata?.deviceId || "unknown";
+
+      for (const field of FIELDS) {
+        const value = record.readings?.[field];
+        const baseline = baselines.get(`${id}:${field}`);
+
+        // A flat baseline has no spread to measure against; z is undefined, not 0.
+        if (!baseline || baseline.standardDeviation === 0) continue;
+        if (typeof value !== "number" || !Number.isFinite(value)) continue;
+
+        const zScore = Math.abs(value - baseline.mean) / baseline.standardDeviation;
+
+        if (zScore < threshold) continue;
+
+        anomalies.push({
+          deviceId: id,
+          field,
+          value,
+          timestamp: record.timestamp,
+          zScore: Number(zScore.toFixed(2)),
+          baseline: {
+            mean: Number(baseline.mean.toFixed(2)),
+            standardDeviation: Number(baseline.standardDeviation.toFixed(2)),
+          },
+        });
+      }
+    }
+
+    anomalies.sort((a, b) => b.zScore - a.zScore);
+
+    return res.status(200).json({
+      success: true,
+      threshold,
+      window,
+      readingsScanned: records.length,
+      baselines: [...baselines.values()].map((baseline) => ({
+        ...baseline,
+        mean: Number(baseline.mean.toFixed(2)),
+        standardDeviation: Number(baseline.standardDeviation.toFixed(2)),
+      })),
+      count: anomalies.length,
+      anomalies: anomalies.slice(0, 200),
+    });
+  } catch (error) {
+    if (isDatabaseUnavailable(error)) return respondDatabaseUnavailable(res);
+
+    console.error("Telemetry anomaly error:", error.message);
+
+    return res.status(500).json({ success: false, message: "Failed to scan for anomalies" });
+  }
+}
+
+/**
+ * How complete the stored data is.
+ *
+ * Missing fields and repeated timestamps are the two things that quietly corrupt an
+ * analysis later, so they are counted per device rather than assumed absent.
+ */
+async function getTelemetryQuality(req, res) {
+  const deviceId = req.query.deviceId;
+  const start = parseDateParam(req.query.startDate, "startDate");
+  const end = parseDateParam(req.query.endDate, "endDate");
+
+  if (start.error || end.error) {
+    return res.status(400).json({ success: false, message: start.error || end.error });
+  }
+
+  if (start.value && end.value && start.value > end.value) {
+    return res.status(400).json({ success: false, message: "startDate must be before endDate" });
+  }
+
+  const match = {};
+
+  if (deviceId) match["metadata.deviceId"] = deviceId;
+
+  if (start.value || end.value) {
+    match.timestamp = {
+      ...(start.value ? { $gte: start.value } : {}),
+      ...(end.value ? { $lte: end.value } : {}),
+    };
+  }
+
+  try {
+    const [perDevice, duplicates] = await Promise.all([
+      Telemetry.aggregate([
+        { $match: match },
+        {
+          $group: {
+            _id: "$metadata.deviceId",
+            totalReadings: { $sum: 1 },
+            missingTemperature: {
+              $sum: { $cond: [{ $eq: ["$readings.temperature", null] }, 1, 0] },
+            },
+            missingHumidity: {
+              $sum: { $cond: [{ $eq: ["$readings.humidity", null] }, 1, 0] },
+            },
+            missingPressure: {
+              $sum: { $cond: [{ $eq: ["$readings.pressure", null] }, 1, 0] },
+            },
+            firstReading: { $min: "$timestamp" },
+            lastReading: { $max: "$timestamp" },
+          },
+        },
+        { $sort: { totalReadings: -1 } },
+      ]),
+      // Same device, same millisecond: two readings claiming to be the same instant.
+      Telemetry.aggregate([
+        { $match: match },
+        {
+          $group: {
+            _id: {
+              deviceId: "$metadata.deviceId",
+              timestamp: "$timestamp",
+            },
+            count: { $sum: 1 },
+          },
+        },
+        { $match: { count: { $gt: 1 } } },
+        {
+          $group: {
+            _id: "$_id.deviceId",
+            duplicateTimestamps: { $sum: 1 },
+            duplicateReadings: { $sum: { $subtract: ["$count", 1] } },
+          },
+        },
+      ]),
+    ]);
+
+    const duplicateById = new Map(
+      duplicates.map((entry) => [
+        entry._id,
+        {
+          duplicateTimestamps: entry.duplicateTimestamps,
+          duplicateReadings: entry.duplicateReadings,
+        },
+      ])
+    );
+
+    const devices = perDevice.map((device) => {
+      const expected = device.totalReadings * 3;
+      const missing =
+        device.missingTemperature + device.missingHumidity + device.missingPressure;
+      const duplicate = duplicateById.get(device._id) || {
+        duplicateTimestamps: 0,
+        duplicateReadings: 0,
+      };
+
+      return {
+        deviceId: device._id,
+        totalReadings: device.totalReadings,
+        missing: {
+          temperature: device.missingTemperature,
+          humidity: device.missingHumidity,
+          pressure: device.missingPressure,
+        },
+        ...duplicate,
+        firstReading: device.firstReading,
+        lastReading: device.lastReading,
+        completeness:
+          expected === 0 ? 0 : Number((((expected - missing) / expected) * 100).toFixed(1)),
+      };
+    });
+
+    const totals = devices.reduce(
+      (accumulator, device) => ({
+        readings: accumulator.readings + device.totalReadings,
+        missing:
+          accumulator.missing +
+          device.missing.temperature +
+          device.missing.humidity +
+          device.missing.pressure,
+        duplicates: accumulator.duplicates + device.duplicateReadings,
+      }),
+      { readings: 0, missing: 0, duplicates: 0 }
+    );
+
+    const expected = totals.readings * 3;
+
+    return res.status(200).json({
+      success: true,
+      summary: {
+        devices: devices.length,
+        readings: totals.readings,
+        missingReadings: totals.missing,
+        duplicateReadings: totals.duplicates,
+        completeness:
+          expected === 0 ? 0 : Number((((expected - totals.missing) / expected) * 100).toFixed(1)),
+      },
+      devices,
+    });
+  } catch (error) {
+    if (isDatabaseUnavailable(error)) return respondDatabaseUnavailable(res);
+
+    console.error("Telemetry quality error:", error.message);
+
+    return res.status(500).json({ success: false, message: "Failed to calculate data quality" });
+  }
+}
+
 module.exports = {
   receiveTelemetry,
   receiveTelemetryBatch,
@@ -806,6 +1099,8 @@ module.exports = {
   getDeviceComparison,
   getDeviceTrends,
   exportTelemetryCSV,
+  getTelemetryAnomalies,
+  getTelemetryQuality,
   validatePoint,
 };
 
