@@ -703,6 +703,73 @@ async function getTelemetryAnomalies(req, res) {
 
 module.exports.getTelemetryAnomalies = getTelemetryAnomalies;
 
+
+async function getDeviceComparison(req, res) {
+  try {
+    const { deviceIds, from, to } = req.query;
+
+    if (!deviceIds) {
+      return res.status(400).json({ success: false, message: "Provide at least two deviceIds separated by commas" });
+    }
+
+    const ids = [...new Set(deviceIds.split(",").map(id => id.trim()).filter(Boolean))];
+
+    if (ids.length < 2 || ids.length > 10) {
+      return res.status(400).json({ success: false, message: "Compare between 2 and 10 devices" });
+    }
+
+    const start = from ? new Date(from) : null;
+    const end = to ? new Date(to) : null;
+
+    if ((from && isNaN(start.getTime())) || (to && isNaN(end.getTime())) || (start && end && start > end)) {
+      return res.status(400).json({ success: false, message: "Invalid date range" });
+    }
+
+    const match = { "metadata.deviceId": { $in: ids } };
+    if (start || end) {
+      match.timestamp = {};
+      if (start) match.timestamp.$gte = start;
+      if (end) {
+        end.setHours(23, 59, 59, 999);
+        match.timestamp.$lte = end;
+      }
+    }
+
+    const data = await mongoose.connection.db.collection("telemetry").aggregate([
+      { $match: match },
+      {
+        $group: {
+          _id: "$metadata.deviceId",
+          deviceType: { $first: "$metadata.deviceType" },
+          location: { $first: "$metadata.location" },
+          totalReadings: { $sum: 1 },
+          avgTemperature: { $avg: "$readings.temperature" },
+          minTemperature: { $min: "$readings.temperature" },
+          maxTemperature: { $max: "$readings.temperature" },
+          avgHumidity: { $avg: "$readings.humidity" },
+          minHumidity: { $min: "$readings.humidity" },
+          maxHumidity: { $max: "$readings.humidity" },
+          avgPressure: { $avg: "$readings.pressure" },
+          minPressure: { $min: "$readings.pressure" },
+          maxPressure: { $max: "$readings.pressure" }
+        }
+      },
+      { $sort: { _id: 1 } }
+    ]).toArray();
+
+    return res.json({
+      success: true,
+      comparedDevices: ids.length,
+      filters: { deviceIds: ids, from: from || null, to: to || null },
+      data
+    });
+  } catch (error) {
+    console.error("Device comparison error:", error.message);
+    return res.status(500).json({ success: false, message: "Failed to compare devices" });
+  }
+}
+
+module.exports.getDeviceComparison = getDeviceComparison;
 async function exportTelemetryCSV(req, res) {
   try {
     const { deviceId, startDate, endDate } = req.query;
