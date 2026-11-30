@@ -546,6 +546,254 @@ async function exportTelemetryCSV(req, res) {
   }
 }
 
+
+async function getTelemetryAlerts(req, res) {
+  try {
+    const { deviceId, startDate, endDate } = req.query;
+    const temperatureLimit = req.query.temperatureLimit === undefined ? 40 : Number(req.query.temperatureLimit);
+    const humidityLimit = req.query.humidityLimit === undefined ? 80 : Number(req.query.humidityLimit);
+
+    if (!Number.isFinite(temperatureLimit) || !Number.isFinite(humidityLimit)) {
+      return res.status(400).json({ success: false, message: "Thresholds must be valid numbers" });
+    }
+
+    const query = {
+      $or: [
+        { "readings.temperature": { $gt: temperatureLimit } },
+        { "readings.humidity": { $gt: humidityLimit } }
+      ]
+    };
+
+    if (deviceId?.trim()) query["metadata.deviceId"] = deviceId.trim();
+
+    if (startDate || endDate) {
+      query.timestamp = {};
+
+      if (startDate) {
+        const start = new Date(startDate);
+        if (Number.isNaN(start.getTime())) {
+          return res.status(400).json({ success: false, message: "Invalid startDate" });
+        }
+        query.timestamp.$gte = start;
+      }
+
+      if (endDate) {
+        const end = new Date(endDate);
+        if (Number.isNaN(end.getTime())) {
+          return res.status(400).json({ success: false, message: "Invalid endDate" });
+        }
+        query.timestamp.$lte = end;
+      }
+
+      if (startDate && endDate && new Date(startDate) > new Date(endDate)) {
+        return res.status(400).json({ success: false, message: "startDate must be before endDate" });
+      }
+    }
+
+    const alerts = await Telemetry.find(query).sort({ timestamp: -1 }).limit(100).lean();
+
+    return res.status(200).json({
+      success: true,
+      alertCount: alerts.length,
+      filters: { deviceId: deviceId || null, startDate: startDate || null, endDate: endDate || null, temperatureLimit, humidityLimit },
+      data: alerts
+    });
+  } catch (error) {
+    if (isDatabaseUnavailable(error)) return respondDatabaseUnavailable(res);
+    console.error("Telemetry alerts error:", error.message);
+    return res.status(500).json({ success: false, message: "Failed to fetch telemetry alerts" });
+  }
+}
+
+
+async function getDeviceAnalytics(req, res) {
+  try {
+    const { deviceId } = req.params;
+    const { from, to } = req.query;
+
+    if (!deviceId || !deviceId.trim()) {
+      return res.status(400).json({ success: false, message: "deviceId is required" });
+    }
+
+    const query = { "metadata.deviceId": deviceId };
+    const start = from ? new Date(from) : null;
+    const end = to ? new Date(to) : null;
+
+    if ((from && Number.isNaN(start.getTime())) || (to && Number.isNaN(end.getTime()))) {
+      return res.status(400).json({ success: false, message: "Invalid date range" });
+    }
+    if (start && end && start > end) {
+      return res.status(400).json({ success: false, message: "from must be before to" });
+    }
+
+    if (start || end) {
+      query.timestamp = {};
+      if (start) query.timestamp.$gte = start;
+      if (end) query.timestamp.$lte = end;
+    }
+
+    const results = await Telemetry.aggregate([
+      { $match: query },
+      {
+        $group: {
+          _id: "$metadata.deviceId",
+          deviceType: { $first: "$metadata.deviceType" },
+          location: { $first: "$metadata.location" },
+          totalReadings: { $sum: 1 },
+          avgTemperature: { $avg: "$readings.temperature" },
+          minTemperature: { $min: "$readings.temperature" },
+          maxTemperature: { $max: "$readings.temperature" },
+          avgHumidity: { $avg: "$readings.humidity" },
+          minHumidity: { $min: "$readings.humidity" },
+          maxHumidity: { $max: "$readings.humidity" },
+          firstTimestamp: { $min: "$timestamp" },
+          latestTimestamp: { $max: "$timestamp" }
+        }
+      }
+    ]);
+
+    if (!results.length) {
+      return res.status(404).json({ success: false, message: "No telemetry readings found for this device" });
+    }
+
+    return res.status(200).json({
+      success: true,
+      filters: { deviceId, from: from || null, to: to || null },
+      data: results[0]
+    });
+  } catch (error) {
+    if (isDatabaseUnavailable(error)) return respondDatabaseUnavailable(res);
+    console.error("Device analytics error:", error.message);
+    return res.status(500).json({ success: false, message: "Failed to fetch device analytics" });
+  }
+}
+
+async function getDeviceTrends(req, res) {
+  try {
+    const { deviceId } = req.params;
+    const { interval = "day", from, to } = req.query;
+
+    if (!deviceId || !deviceId.trim()) {
+      return res.status(400).json({ success: false, message: "deviceId is required" });
+    }
+
+    if (!["hour", "day"].includes(interval)) {
+      return res.status(400).json({ success: false, message: "interval must be hour or day" });
+    }
+
+    const start = from ? new Date(from) : null;
+    const end = to ? new Date(to) : null;
+
+    if ((from && Number.isNaN(start.getTime())) || (to && Number.isNaN(end.getTime()))) {
+      return res.status(400).json({ success: false, message: "Invalid date range" });
+    }
+    if (start && end && start > end) {
+      return res.status(400).json({ success: false, message: "from must be before to" });
+    }
+
+    const match = { "metadata.deviceId": deviceId };
+    if (start || end) {
+      match.timestamp = {};
+      if (start) match.timestamp.$gte = start;
+      if (end) match.timestamp.$lte = end;
+    }
+
+    const dateFormat = interval === "hour" ? "%Y-%m-%d %H:00" : "%Y-%m-%d";
+
+    const trends = await Telemetry.aggregate([
+      { $match: match },
+      {
+        $group: {
+          _id: { $dateToString: { format: dateFormat, date: "$timestamp", timezone: "UTC" } },
+          totalReadings: { $sum: 1 },
+          avgTemperature: { $avg: "$readings.temperature" },
+          avgHumidity: { $avg: "$readings.humidity" },
+          avgPressure: { $avg: "$readings.pressure" }
+        }
+      },
+      { $sort: { _id: 1 } },
+      {
+        $project: {
+          _id: 0,
+          period: "$_id",
+          totalReadings: 1,
+          avgTemperature: 1,
+          avgHumidity: 1,
+          avgPressure: 1
+        }
+      }
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      deviceId,
+      interval,
+      count: trends.length,
+      data: trends
+    });
+  } catch (error) {
+    if (isDatabaseUnavailable(error)) return respondDatabaseUnavailable(res);
+    console.error("Device trends error:", error.message);
+    return res.status(500).json({ success: false, message: "Failed to fetch device trends" });
+  }
+}
+
+async function getDeviceComparison(req, res) {
+  try {
+    const { deviceIds, from, to } = req.query;
+    if (!deviceIds) return res.status(400).json({ success: false, message: "Provide at least two deviceIds separated by commas" });
+
+    const ids = [...new Set(deviceIds.split(",").map(id => id.trim()).filter(Boolean))];
+    if (ids.length < 2 || ids.length > 10) return res.status(400).json({ success: false, message: "Compare between 2 and 10 devices" });
+
+    const start = parseDateParam(from, "from");
+    const end = parseDateParam(to, "to");
+    if (start.error || end.error) return res.status(400).json({ success: false, message: start.error || end.error });
+    if (start.value && end.value && start.value > end.value) return res.status(400).json({ success: false, message: "from must be before to" });
+
+    const match = { "metadata.deviceId": { $in: ids } };
+    if (start.value || end.value) {
+      match.timestamp = {
+        ...(start.value ? { $gte: start.value } : {}),
+        ...(end.value ? { $lte: end.value } : {})
+      };
+    }
+
+    const data = await Telemetry.aggregate([
+      { $match: match },
+      {
+        $group: {
+          _id: "$metadata.deviceId",
+          deviceType: { $first: "$metadata.deviceType" },
+          location: { $first: "$metadata.location" },
+          totalReadings: { $sum: 1 },
+          avgTemperature: { $avg: "$readings.temperature" },
+          minTemperature: { $min: "$readings.temperature" },
+          maxTemperature: { $max: "$readings.temperature" },
+          avgHumidity: { $avg: "$readings.humidity" },
+          minHumidity: { $min: "$readings.humidity" },
+          maxHumidity: { $max: "$readings.humidity" },
+          avgPressure: { $avg: "$readings.pressure" },
+          minPressure: { $min: "$readings.pressure" },
+          maxPressure: { $max: "$readings.pressure" }
+        }
+      },
+      { $sort: { _id: 1 } }
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      comparedDevices: ids.length,
+      filters: { deviceIds: ids, from: from || null, to: to || null },
+      data
+    });
+  } catch (error) {
+    if (isDatabaseUnavailable(error)) return respondDatabaseUnavailable(res);
+    console.error("Device comparison error:", error.message);
+    return res.status(500).json({ success: false, message: "Failed to compare devices" });
+  }
+}
+
 module.exports = {
   receiveTelemetry,
   receiveTelemetryBatch,
@@ -553,6 +801,11 @@ module.exports = {
   getTelemetryStats,
   getTelemetryHistory,
   getDeviceStatus,
+  getTelemetryAlerts,
+  getDeviceAnalytics,
+  getDeviceComparison,
+  getDeviceTrends,
   exportTelemetryCSV,
   validatePoint,
 };
+

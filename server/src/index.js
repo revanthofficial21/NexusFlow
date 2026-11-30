@@ -1,5 +1,5 @@
 
-require("dotenv").config();
+require("dotenv").config({ path: require("path").resolve(__dirname, "../../.env") });
 
 const http = require("node:http");
 const mongoose = require("mongoose");
@@ -82,3 +82,4 @@ const startServer = async () => {
 };
 
 startServer();
+
