@@ -737,6 +737,63 @@ async function getDeviceTrends(req, res) {
     return res.status(500).json({ success: false, message: "Failed to fetch device trends" });
   }
 }
+
+async function getDeviceComparison(req, res) {
+  try {
+    const { deviceIds, from, to } = req.query;
+    if (!deviceIds) return res.status(400).json({ success: false, message: "Provide at least two deviceIds separated by commas" });
+
+    const ids = [...new Set(deviceIds.split(",").map(id => id.trim()).filter(Boolean))];
+    if (ids.length < 2 || ids.length > 10) return res.status(400).json({ success: false, message: "Compare between 2 and 10 devices" });
+
+    const start = parseDateParam(from, "from");
+    const end = parseDateParam(to, "to");
+    if (start.error || end.error) return res.status(400).json({ success: false, message: start.error || end.error });
+    if (start.value && end.value && start.value > end.value) return res.status(400).json({ success: false, message: "from must be before to" });
+
+    const match = { "metadata.deviceId": { $in: ids } };
+    if (start.value || end.value) {
+      match.timestamp = {
+        ...(start.value ? { $gte: start.value } : {}),
+        ...(end.value ? { $lte: end.value } : {})
+      };
+    }
+
+    const data = await Telemetry.aggregate([
+      { $match: match },
+      {
+        $group: {
+          _id: "$metadata.deviceId",
+          deviceType: { $first: "$metadata.deviceType" },
+          location: { $first: "$metadata.location" },
+          totalReadings: { $sum: 1 },
+          avgTemperature: { $avg: "$readings.temperature" },
+          minTemperature: { $min: "$readings.temperature" },
+          maxTemperature: { $max: "$readings.temperature" },
+          avgHumidity: { $avg: "$readings.humidity" },
+          minHumidity: { $min: "$readings.humidity" },
+          maxHumidity: { $max: "$readings.humidity" },
+          avgPressure: { $avg: "$readings.pressure" },
+          minPressure: { $min: "$readings.pressure" },
+          maxPressure: { $max: "$readings.pressure" }
+        }
+      },
+      { $sort: { _id: 1 } }
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      comparedDevices: ids.length,
+      filters: { deviceIds: ids, from: from || null, to: to || null },
+      data
+    });
+  } catch (error) {
+    if (isDatabaseUnavailable(error)) return respondDatabaseUnavailable(res);
+    console.error("Device comparison error:", error.message);
+    return res.status(500).json({ success: false, message: "Failed to compare devices" });
+  }
+}
+
 module.exports = {
   receiveTelemetry,
   receiveTelemetryBatch,
@@ -746,6 +803,7 @@ module.exports = {
   getDeviceStatus,
   getTelemetryAlerts,
   getDeviceAnalytics,
+  getDeviceComparison,
   getDeviceTrends,
   exportTelemetryCSV,
   validatePoint,

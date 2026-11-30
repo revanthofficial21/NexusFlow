@@ -10,6 +10,7 @@ const {
   getDeviceStatus,
   getTelemetryAlerts,
   getDeviceAnalytics,
+  getDeviceComparison,
   getDeviceTrends,
   exportTelemetryCSV,
 } = require("../controllers/telemetryController");
@@ -25,6 +26,7 @@ router.get("/stats", getTelemetryStats);
 // History and export are read-only views over the same collection.
 router.get("/history", getTelemetryHistory);
 router.get("/device-status", getDeviceStatus);
+router.get("/compare", getDeviceComparison);
 router.get("/alerts", getTelemetryAlerts);
 router.get("/device/:deviceId/analytics", getDeviceAnalytics);
 router.get("/device/:deviceId/trends", getDeviceTrends);
