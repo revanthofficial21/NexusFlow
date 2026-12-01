@@ -9,6 +9,7 @@ import TelemetryDashboard from "./components/telemetry/TelemetryDashboard";
 import OverviewDashboard from "./components/dashboard/OverviewDashboard";
 import DevicesView from "./components/DevicesView";
 import AlertsView from "./components/AlertsView";
+import InsightsView from "./components/InsightsView";
 import { NODE_LIBRARY } from "./components/graph/nodeLibrary";
 import { useDevices } from "./hooks/useDevices";
 import { deviceLabel } from "./services/deviceNames";
@@ -47,6 +48,11 @@ const PAGE_TITLES = {
     tab: "Alerts",
     title: "Alerts",
     subtitle: "Every rule match, with acknowledge.",
+  },
+  insights: {
+    tab: "Insights",
+    title: "Insights",
+    subtitle: "Data quality, anomalies and trends from what is already stored.",
   },
   overview: {
     tab: "Overview",
@@ -480,6 +486,7 @@ function App() {
             { id: "dashboard", label: "▦ Dashboard" },
             { id: "devices", label: "◉ Devices" },
             { id: "alerts", label: "♧ Alerts" },
+            { id: "insights", label: "◇ Insights" },
             { id: "overview", label: "▤ Overview" },
           ].map((item) => (
             <button
@@ -576,6 +583,8 @@ function App() {
           {view === "devices" && <DevicesView onSelect={setChartDevice} />}
 
           {view === "alerts" && <AlertsView />}
+
+          {view === "insights" && <InsightsView />}
 
           {view === "overview" && <OverviewDashboard nodeTypes={NODE_LIBRARY} />}
 
