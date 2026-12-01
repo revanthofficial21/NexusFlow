@@ -1111,6 +1111,46 @@ async function getTelemetryQuality(req, res) {
   }
 }
 
+async function getDeviceUptime(req, res) {
+  try {
+    const interval = Number(req.query.expectedIntervalMinutes || 1);
+    if (!Number.isFinite(interval) || interval <= 0 || interval > 1440) {
+      return res.status(400).json({ success: false, message: "expectedIntervalMinutes must be between 1 and 1440" });
+    }
+
+    const data = await Telemetry.aggregate([
+      { $group: {
+        _id: "$metadata.deviceId",
+        firstSeen: { $min: "$timestamp" },
+        lastSeen: { $max: "$timestamp" },
+        totalReadings: { $sum: 1 }
+      }},
+      { $sort: { _id: 1 } }
+    ]);
+
+    const devices = data.map(device => {
+      const elapsedMinutes = Math.max(0, (device.lastSeen - device.firstSeen) / 60000);
+      const estimatedUptimeMinutes = Math.min(elapsedMinutes, device.totalReadings * interval);
+      const downtimeMinutes = Math.max(0, elapsedMinutes - estimatedUptimeMinutes);
+      return {
+        deviceId: device._id,
+        firstSeen: device.firstSeen,
+        lastSeen: device.lastSeen,
+        totalReadings: device.totalReadings,
+        estimatedUptimeMinutes: Number(estimatedUptimeMinutes.toFixed(2)),
+        estimatedDowntimeMinutes: Number(downtimeMinutes.toFixed(2)),
+        uptimePercentage: elapsedMinutes ? Number((estimatedUptimeMinutes / elapsedMinutes * 100).toFixed(2)) : 100
+      };
+    });
+
+    return res.status(200).json({ success: true, expectedIntervalMinutes: interval, devices });
+  } catch (error) {
+    if (isDatabaseUnavailable(error)) return respondDatabaseUnavailable(res);
+    console.error("Device uptime error:", error.message);
+    return res.status(500).json({ success: false, message: "Failed to calculate device uptime" });
+  }
+}
+
 module.exports = {
   receiveTelemetry,
   receiveTelemetryBatch,
@@ -1121,6 +1161,7 @@ module.exports = {
   getTelemetryAlerts,
   getDeviceAnalytics,
   getDeviceComparison,
+  getDeviceUptime,
   getDeviceTrends,
   exportTelemetryCSV,
   getTelemetryAnomalies,
