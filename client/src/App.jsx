@@ -1,4 +1,4 @@
-
+﻿
 import { useCallback, useEffect, useState } from "react";
 
 import FlowCanvas from "./components/graph/FlowCanvas";
@@ -9,6 +9,7 @@ import TelemetryDashboard from "./components/telemetry/TelemetryDashboard";
 import OverviewDashboard from "./components/dashboard/OverviewDashboard";
 import DevicesView from "./components/DevicesView";
 import AlertsView from "./components/AlertsView";
+import DeviceHealth from "./components/DeviceHealth";
 import { NODE_LIBRARY } from "./components/graph/nodeLibrary";
 import { useDevices } from "./hooks/useDevices";
 import { deviceLabel } from "./services/deviceNames";
@@ -476,11 +477,12 @@ function App() {
           <h3>WORKSPACE</h3>
 
           {[
-            { id: "builder", label: "⌘ Rule Builder" },
-            { id: "dashboard", label: "▦ Dashboard" },
-            { id: "devices", label: "◉ Devices" },
-            { id: "alerts", label: "♧ Alerts" },
-            { id: "overview", label: "▤ Overview" },
+            { id: "builder", label: "âŒ˜ Rule Builder" },
+            { id: "dashboard", label: "â–¦ Dashboard" },
+            { id: "devices", label: "â—‰ Devices" },
+            { id: "alerts", label: "â™§ Alerts" },
+            { id: "device-health", label: "Device Health" },
+            { id: "overview", label: "â–¤ Overview" },
           ].map((item) => (
             <button
               key={item.id}
@@ -524,7 +526,7 @@ function App() {
                     <span>{alert.message}</span>
                     <small>
                       {new Date(alert.at).toLocaleTimeString()}
-                      {alert.acknowledged ? " · acknowledged" : ""}
+                      {alert.acknowledged ? " Â· acknowledged" : ""}
                     </small>
                     {!alert.acknowledged && (
                       <button
@@ -576,6 +578,8 @@ function App() {
           {view === "devices" && <DevicesView onSelect={setChartDevice} />}
 
           {view === "alerts" && <AlertsView />}
+
+            {view === "device-health" && <DeviceHealth />}
 
           {view === "overview" && <OverviewDashboard nodeTypes={NODE_LIBRARY} />}
 
@@ -699,7 +703,7 @@ function App() {
                   onClick={handleSavePipeline}
                   disabled={pipelineLoading}
                 >
-                  💾 Save New
+                  ðŸ’¾ Save New
                 </button>
 
                 <button
@@ -708,7 +712,7 @@ function App() {
                     pipelineLoading || !selectedPipelineId
                   }
                 >
-                  📂 Load
+                  ðŸ“‚ Load
                 </button>
 
                 <button
@@ -717,7 +721,7 @@ function App() {
                     pipelineLoading || !selectedPipelineId
                   }
                 >
-                  ✏️ Update
+                  âœï¸ Update
                 </button>
 
                 <button
@@ -727,7 +731,7 @@ function App() {
                   }
                   title="A paused rule stays saved but evaluates nothing"
                 >
-                  {selectedPipeline?.enabled === false ? "▶️ Resume" : "⏸️ Pause"}
+                  {selectedPipeline?.enabled === false ? "â–¶ï¸ Resume" : "â¸ï¸ Pause"}
                 </button>
 
                 <button
@@ -736,14 +740,14 @@ function App() {
                     pipelineLoading || !selectedPipelineId
                   }
                 >
-                  🗑️ Delete
+                  ðŸ—‘ï¸ Delete
                 </button>
 
                 <button
                   onClick={loadSavedPipelines}
                   disabled={pipelineLoading}
                 >
-                  ↻ Refresh
+                  â†» Refresh
                 </button>
 
               </div>
@@ -754,7 +758,7 @@ function App() {
 
               {pipelineMessage && (
                 <p className="pipeline-success">
-                  ✓ {pipelineMessage}
+                  âœ“ {pipelineMessage}
                 </p>
               )}
 
@@ -797,7 +801,7 @@ function App() {
                 ? "Paused"
                 : "Running"}
               {selectedPipeline?.suppressedAlerts > 0 &&
-                ` · ${selectedPipeline.suppressedAlerts} suppressed`}
+                ` Â· ${selectedPipeline.suppressedAlerts} suppressed`}
             </div>
           </div>
 
@@ -826,7 +830,7 @@ function App() {
             >
               {loading
                 ? "Executing..."
-                : "▶ Execute Pipeline"}
+                : "â–¶ Execute Pipeline"}
             </button>
           </div>
 
@@ -899,7 +903,7 @@ function App() {
             {executionResult && (
               <div>
                 <p style={{ color: "#4ade80" }}>
-                  ✓ {executionResult.message}
+                  âœ“ {executionResult.message}
                 </p>
 
                 <div
@@ -953,3 +957,5 @@ function App() {
 }
 
 export default App;
+
+
