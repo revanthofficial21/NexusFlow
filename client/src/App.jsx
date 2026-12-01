@@ -108,10 +108,15 @@ function App() {
   } = useAlerts({ acknowledged: alertFilter || undefined });
 
   // Live chart: one device, fed by the telemetry socket room.
-  const [chartDevice, setChartDevice] = useState("turbine-01");
-  const { devices: knownDevices, byId: deviceRegistry } = useDevices();
+  // No hardcoded default: the chart follows whichever device is reporting, and an
+  // empty id means the hook stays unsubscribed instead of joining a room that does
+  // not exist.
+  const [chartDevice, setChartDevice] = useState("");
+  const { byId: deviceRegistry, reportingDevices } = useDevices();
+
+  const activeDevice = chartDevice || reportingDevices[0]?._id || "";
   const { points: livePoints, connected: telemetryConnected } = useTelemetry({
-    deviceId: chartDevice,
+    deviceId: activeDevice,
   });
 
   // Which wires are carrying data, for the canvas glow.
@@ -578,7 +583,7 @@ function App() {
             </div>
           </div>
 
-          {view === "dashboard" && <TelemetryDashboard deviceId={chartDevice} />}
+          {view === "dashboard" && <TelemetryDashboard deviceId={activeDevice} />}
 
           {view === "devices" && <DevicesView onSelect={setChartDevice} />}
 
@@ -599,23 +604,23 @@ function App() {
                 <span className={telemetryConnected ? "dot-on" : "dot-off"} />
                 <input
                   type="text"
-                  value={chartDevice}
+                  value={activeDevice}
                   onChange={(event) => setChartDevice(event.target.value)}
                   placeholder="device id"
                   aria-label="device id"
                   list="known-devices"
                 />
                 <datalist id="known-devices">
-                  {knownDevices.map((device) => (
-                    <option key={device.deviceId} value={device.deviceId}>
-                      {deviceLabel(deviceRegistry, device.deviceId)}
+                  {reportingDevices.map((device) => (
+                    <option key={device._id} value={device._id}>
+                      {deviceLabel(deviceRegistry, device._id)}
                     </option>
                   ))}
                 </datalist>
 
-                {deviceLabel(deviceRegistry, chartDevice) !== chartDevice && (
+                {deviceLabel(deviceRegistry, activeDevice) !== activeDevice && (
                   <span className="device-name">
-                    {deviceLabel(deviceRegistry, chartDevice)}
+                    {deviceLabel(deviceRegistry, activeDevice)}
                   </span>
                 )}
 
@@ -623,7 +628,7 @@ function App() {
 
                 <a
                   className="export-link"
-                  href={`${import.meta.env.VITE_API_URL || "http://localhost:5000"}/api/telemetry/export?deviceId=${encodeURIComponent(chartDevice)}`}
+                  href={`${import.meta.env.VITE_API_URL || "http://localhost:5000"}/api/telemetry/export?deviceId=${encodeURIComponent(activeDevice)}`}
                   title="Download this device's readings as CSV"
                 >
                   Export CSV

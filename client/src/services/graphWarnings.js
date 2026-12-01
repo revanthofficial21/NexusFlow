@@ -18,7 +18,11 @@ export function findNodeWarnings(nodes = [], edges = []) {
     const { id, type, data } = node;
 
     if (type === "sensor") {
-      if (!outgoing.has(id)) warnings[id] = "Connect this source to a node";
+      if (!String(data?.deviceId || "").trim()) {
+        warnings[id] = "Choose a device for this source";
+      } else if (!outgoing.has(id)) {
+        warnings[id] = "Connect this source to a node";
+      }
       continue;
     }
 

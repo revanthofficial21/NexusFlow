@@ -55,6 +55,18 @@ function validateGraph(graph) {
 
   const seenEdgeIds = new Set();
 
+  // A sensor without a deviceId used to compile into a rule that matched every
+  // device's readings - one rule, silently watching the whole plant.
+  for (const node of nodes) {
+    if (node.type !== "sensor") continue;
+
+    const deviceId = node.data?.deviceId;
+
+    if (typeof deviceId !== "string" || deviceId.trim() === "") {
+      errors.push(`Sensor node ${node.id} needs a deviceId`);
+    }
+  }
+
   edges.forEach((edge, index) => {
     if (!edge.source || !edge.target) {
       errors.push(`Edge at index ${index} needs source and target`);

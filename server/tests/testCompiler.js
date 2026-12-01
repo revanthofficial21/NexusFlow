@@ -9,7 +9,7 @@ const graph = {
     {
       id: "1",
       type: "sensor",
-      data: { label: "Turbine Sensor" },
+      data: { label: "Turbine Sensor", deviceId: "turbine-01" },
     },
     {
       id: "2",

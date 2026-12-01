@@ -225,7 +225,9 @@ export default function InsightsView() {
           ))}
         </div>
 
-        {anomalies?.count === 0 ? (
+        {anomalies === null ? (
+          <p className="muted">Scanning…</p>
+        ) : anomalies.count === 0 ? (
           <p className="muted">
             Nothing stands out at this threshold. A device needs at least five
             readings before its baseline means anything.
@@ -243,7 +245,7 @@ export default function InsightsView() {
               </tr>
             </thead>
             <tbody>
-              {(anomalies?.anomalies || []).slice(0, 50).map((anomaly) => (
+              {anomalies.anomalies.slice(0, 50).map((anomaly) => (
                 <tr key={`${anomaly.deviceId}-${anomaly.field}-${anomaly.timestamp}`}>
                   <td>{when(anomaly.timestamp)}</td>
                   <td>{deviceLabel(registry, anomaly.deviceId)}</td>

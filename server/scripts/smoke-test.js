@@ -162,7 +162,7 @@ async function main() {
   console.log("\nPipeline CRUD");
   const graph = {
     nodes: [
-      { id: "1", type: "sensor", data: { label: "Smoke sensor" } },
+      { id: "1", type: "sensor", data: { label: "Smoke sensor", deviceId } },
       { id: "2", type: "average", data: { windowSize: 3 } },
       { id: "3", type: "threshold", data: { threshold: 105, operator: "greaterThan" } },
       { id: "4", type: "alert", data: { label: "Smoke alert" } },
