@@ -28,3 +28,5 @@
 .health-message{color:#94a3b8;padding:20px 0}
 @media(max-width:800px){.health-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.health-device-list{grid-template-columns:1fr}}
 @media(max-width:500px){.health-page{padding:14px}.health-heading{align-items:flex-start;flex-direction:column}.health-readings{gap:5px}.health-readings strong{font-size:12px}}
+
+.health-filters{display:flex;gap:12px;margin-bottom:18px}.health-filters input,.health-filters select{background:#111c2e;border:1px solid #334155;border-radius:8px;padding:11px 14px;color:#e5e7eb;outline:none}.health-filters input{flex:1;min-width:180px}.health-filters select{min-width:140px}.health-filters input:focus,.health-filters select:focus{border-color:#38bdf8}@media(max-width:500px){.health-filters{flex-direction:column}.health-filters input,.health-filters select{width:100%;box-sizing:border-box}}

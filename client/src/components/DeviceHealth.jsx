@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { Activity, Wifi, WifiOff, RefreshCw, Cpu } from "lucide-react";
 import "./DeviceHealth.css";
 
@@ -10,6 +10,8 @@ export default function DeviceHealth() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [lastUpdated, setLastUpdated] = useState(null);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
 
   const fetchDevices = async () => {
     try {
@@ -47,6 +49,13 @@ export default function DeviceHealth() {
   ).length;
 
   const offlineCount = devices.length - onlineCount;
+
+  const filteredDevices = devices.filter((device) => {
+    const matchesSearch = [device._id, device.deviceType, device.location].some((value) => String(value || "").toLowerCase().includes(search.toLowerCase()));
+    const online = getStatus(device.latestTimestamp);
+    const matchesStatus = statusFilter === "all" || (statusFilter === "online" && online) || (statusFilter === "offline" && !online);
+    return matchesSearch && matchesStatus;
+  });
 
   return (
     <div className="health-page">
@@ -89,11 +98,20 @@ export default function DeviceHealth() {
 
       <div className="health-list-heading">
         <h2>Connected Devices</h2>
-        <span>{devices.length} devices found</span>
+        <span>{filteredDevices.length} of {devices.length} devices</span>
+      </div>
+
+      <div className="health-filters">
+        <input type="text" placeholder="Search by device, type or location..." value={search} onChange={(e) => setSearch(e.target.value)} />
+        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+          <option value="all">All Devices</option>
+          <option value="online">Online</option>
+          <option value="offline">Offline</option>
+        </select>
       </div>
 
       <div className="health-device-list">
-        {devices.map((device) => {
+        {filteredDevices.map((device) => {
           const online = getStatus(device.latestTimestamp);
           const readings = device.latestReadings || {};
 
@@ -146,3 +164,6 @@ export default function DeviceHealth() {
     </div>
   );
 }
+
+
+
