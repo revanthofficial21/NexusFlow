@@ -476,11 +476,14 @@ The time-series collections themselves need 5.0+.
 
 ### Views
 
-Six views share the header: **Rule builder** (canvas, pipelines, live chart, devices,
-alerts), **Dashboard** (one device's live readings), **Devices** (registry names,
-online state, last seen), **Alerts** (history with filters and acknowledge),
-**Insights** (data quality, anomalies, trends) and **Overview** (the workspace at a
-glance).
+Seven views share the header: **Rule builder** (canvas, pipelines, live chart,
+devices, alerts), **Dashboard** (one device's live readings), **Devices** (registry
+names, online state, last seen), **Alerts** (history with filters and acknowledge),
+**Insights** (data quality, anomalies, trends), **Device health** (connectivity and
+latest readings, searchable) and **Overview** (the workspace at a glance).
+
+The sidebar, the header pills and the page heading are generated from one table in
+`App.jsx`, so a view cannot exist in one place and not the others.
 
 Insights reads the analysis endpoints rather than recomputing anything: completeness
 per device, readings beyond 2σ of their own baseline, and hourly or daily buckets for
