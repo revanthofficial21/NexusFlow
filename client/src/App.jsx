@@ -1,4 +1,4 @@
-﻿
+
 import { useCallback, useEffect, useState } from "react";
 
 import FlowCanvas from "./components/graph/FlowCanvas";
@@ -11,6 +11,7 @@ import DevicesView from "./components/DevicesView";
 import AlertsView from "./components/AlertsView";
 import DeviceHealth from "./components/DeviceHealth";
 import InsightsView from "./components/InsightsView";
+import DeviceComparison from "./components/DeviceComparison";
 import { NODE_LIBRARY } from "./components/graph/nodeLibrary";
 import { useDevices } from "./hooks/useDevices";
 import { deviceLabel } from "./services/deviceNames";
@@ -35,43 +36,43 @@ import "./App.css";
 const PAGE_TITLES = {
   builder: {
     tab: "Rule builder",
-    icon: "⌘",
+    icon: "?",
     title: "Visual Rule Builder",
     subtitle: "Build and manage your IoT data pipelines visually.",
   },
   dashboard: {
     tab: "Dashboard",
-    icon: "▦",
+    icon: "?",
     title: "Telemetry Dashboard",
     subtitle: "Live readings from the selected device.",
   },
   devices: {
     tab: "Devices",
-    icon: "◉",
+    icon: "?",
     title: "Devices",
     subtitle: "What is reporting, and when it was last heard from.",
   },
   alerts: {
     tab: "Alerts",
-    icon: "♧",
+    icon: "?",
     title: "Alerts",
     subtitle: "Every rule match, with acknowledge.",
   },
   insights: {
     tab: "Insights",
-    icon: "◇",
+    icon: "?",
     title: "Insights",
     subtitle: "Data quality, anomalies and trends from what is already stored.",
   },
   deviceHealth: {
     tab: "Device health",
-    icon: "◈",
+    icon: "?",
     title: "Device Health",
     subtitle: "Every device's connectivity, readings and last contact.",
   },
   overview: {
     tab: "Overview",
-    icon: "▤",
+    icon: "?",
     title: "Workspace Overview",
     subtitle: "Rules, devices, data and alerts at a glance.",
   },
@@ -503,7 +504,19 @@ function App() {
         <aside className="sidebar">
           <h3>WORKSPACE</h3>
 
+<<<<<<< HEAD
           {Object.entries(PAGE_TITLES).map(([id, page]) => (
+=======
+          {[
+            { id: "builder", label: "⌘ Rule Builder" },
+            { id: "dashboard", label: "▦ Dashboard" },
+            { id: "devices", label: "◉ Devices" },
+            { id: "comparison", label: "Compare Devices" },
+            { id: "alerts", label: "♧ Alerts" },
+            { id: "device-health", label: "Device Health" },
+            { id: "overview", label: "▤ Overview" },
+          ].map((item) => (
+>>>>>>> 3c6d402 (feat: add device comparison dashboard)
             <button
               key={id}
               type="button"
@@ -546,7 +559,7 @@ function App() {
                     <span>{alert.message}</span>
                     <small>
                       {new Date(alert.at).toLocaleTimeString()}
-                      {alert.acknowledged ? " Â· acknowledged" : ""}
+                      {alert.acknowledged ? " · acknowledged" : ""}
                     </small>
                     {!alert.acknowledged && (
                       <button
@@ -595,7 +608,8 @@ function App() {
 
           {view === "dashboard" && <TelemetryDashboard deviceId={activeDevice} />}
 
-          {view === "devices" && <DevicesView onSelect={setChartDevice} />}
+          {view === "devices" && <DevicesView onSelect={setChartDevice} /> }
+          {view === "comparison" && <DeviceComparison />}
 
           {view === "alerts" && <AlertsView />}
 
@@ -725,7 +739,7 @@ function App() {
                   onClick={handleSavePipeline}
                   disabled={pipelineLoading}
                 >
-                  💾 Save New
+                  ?? Save New
                 </button>
 
                 <button
@@ -734,7 +748,7 @@ function App() {
                     pipelineLoading || !selectedPipelineId
                   }
                 >
-                  📂 Load
+                  ?? Load
                 </button>
 
                 <button
@@ -743,7 +757,7 @@ function App() {
                     pipelineLoading || !selectedPipelineId
                   }
                 >
-                  âœï¸ Update
+                  ✏️ Update
                 </button>
 
                 <button
@@ -753,7 +767,7 @@ function App() {
                   }
                   title="A paused rule stays saved but evaluates nothing"
                 >
-                  {selectedPipeline?.enabled === false ? "▶️ Resume" : "⏸️ Pause"}
+                  {selectedPipeline?.enabled === false ? "?? Resume" : "?? Pause"}
                 </button>
 
                 <button
@@ -762,14 +776,14 @@ function App() {
                     pipelineLoading || !selectedPipelineId
                   }
                 >
-                  🗑️ Delete
+                  ??? Delete
                 </button>
 
                 <button
                   onClick={loadSavedPipelines}
                   disabled={pipelineLoading}
                 >
-                  â†» Refresh
+                  ↻ Refresh
                 </button>
 
               </div>
@@ -780,7 +794,7 @@ function App() {
 
               {pipelineMessage && (
                 <p className="pipeline-success">
-                  âœ“ {pipelineMessage}
+                  ✓ {pipelineMessage}
                 </p>
               )}
 
@@ -823,7 +837,7 @@ function App() {
                 ? "Paused"
                 : "Running"}
               {selectedPipeline?.suppressedAlerts > 0 &&
-                ` Â· ${selectedPipeline.suppressedAlerts} suppressed`}
+                ` · ${selectedPipeline.suppressedAlerts} suppressed`}
             </div>
           </div>
 
@@ -852,7 +866,7 @@ function App() {
             >
               {loading
                 ? "Executing..."
-                : "▶ Execute Pipeline"}
+                : "? Execute Pipeline"}
             </button>
           </div>
 
@@ -925,7 +939,7 @@ function App() {
             {executionResult && (
               <div>
                 <p style={{ color: "#4ade80" }}>
-                  âœ“ {executionResult.message}
+                  ✓ {executionResult.message}
                 </p>
 
                 <div
@@ -979,5 +993,10 @@ function App() {
 }
 
 export default App;
+
+
+
+
+
 
 
