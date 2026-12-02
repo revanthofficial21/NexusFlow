@@ -12,6 +12,7 @@ const {
   getDeviceAnalytics,
   getDeviceComparison,
   getDeviceUptime,
+  getTelemetryGaps,
   getDeviceTrends,
   exportTelemetryCSV,
   getTelemetryAnomalies,
@@ -31,6 +32,7 @@ router.get("/history", getTelemetryHistory);
 router.get("/device-status", getDeviceStatus);
 router.get("/compare", getDeviceComparison);
 router.get("/uptime", getDeviceUptime);
+router.get("/gaps", getTelemetryGaps);
 router.get("/alerts", getTelemetryAlerts);
 router.get("/device/:deviceId/analytics", getDeviceAnalytics);
 router.get("/device/:deviceId/trends", getDeviceTrends);
