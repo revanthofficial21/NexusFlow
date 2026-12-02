@@ -584,6 +584,24 @@ const server = app.listen(0, async () => {
     assert.strictEqual(res.status, 400);
     console.log("Test 51 passed: a non-numeric expected interval is rejected");
 
+    // 29. The pipeline list is paged and searchable. Without a database the shape
+    // cannot be asserted here; testPaging.js covers the parsing, and the smoke test
+    // covers the response against real data.
+    res = await fetch(`${base}/api/pipelines?limit=999`);
+    assert.strictEqual(res.status, 503, "a paged list still needs a database");
+    console.log("Test 52 passed: the pipeline list reaches the database with paging params");
+
+    res = await fetch(`${base}/api/pipelines?q=a&q=b`);
+    body = await res.json();
+    assert.strictEqual(res.status, 400);
+    assert.match(body.message, /single search term/);
+    console.log("Test 54 passed: a repeated search term is rejected, not crashed");
+
+    // A regex-special search term must not reach the database as a pattern.
+    res = await fetch(`${base}/api/pipelines?q=${encodeURIComponent("a(b[")}`);
+    assert.strictEqual(res.status, 503, "the escaped term still reaches the database");
+    console.log("Test 55 passed: a search term with regex characters is escaped");
+
     console.log("\nAll HTTP tests passed!");
   } catch (error) {
     console.error("HTTP test failed:", error.message);

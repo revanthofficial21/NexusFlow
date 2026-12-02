@@ -1,5 +1,6 @@
 
 const Pipeline = require("../models/Pipeline");
+const { parsePaging } = require("../utils/paging");
 const { validateGraph } = require("../compiler/validateGraph");
 const {
   isDatabaseUnavailable,
@@ -84,17 +85,61 @@ const createPipeline = async (req, res) => {
 };
 
 // READ: Get all saved pipelines
+/**
+ * Lists saved pipelines, newest first.
+ *
+ * Paged and searchable: the list is what a dropdown and a table both read, and it
+ * used to return every rule ever saved.
+ *
+ *   page   1-based, default 1
+ *   limit  default 50, max 200
+ *   q      case-insensitive substring of the name
+ */
 const getPipelines = async (req, res) => {
+  const { page, limit, skip } = parsePaging(req.query, {
+    defaultLimit: 50,
+    maxLimit: 200,
+  });
+
+  const { q } = req.query;
+
+  // A repeated ?q= arrives as an array, and a RegExp built from it would throw.
+  if (q !== undefined && typeof q !== "string") {
+    return res.status(400).json({
+      success: false,
+      message: "q must be a single search term",
+    });
+  }
+
   try {
-    const pipelines = await Pipeline.find()
-      .sort({ updatedAt: -1 })
-      .lean();
+    const filter = {};
+
+    if (q && q.trim() !== "") {
+      // Escape the term: a name search for "(" is not a broken regex.
+      const term = q.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      filter.name = { $regex: term, $options: "i" };
+    }
+
+    const [pipelines, totalRecords] = await Promise.all([
+      Pipeline.find(filter)
+        .sort({ updatedAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+      Pipeline.countDocuments(filter),
+    ]);
 
     const registry = getRegistry();
 
     return res.status(200).json({
       success: true,
       count: pipelines.length,
+      pagination: {
+        page,
+        limit,
+        totalRecords,
+        totalPages: Math.max(Math.ceil(totalRecords / limit), 1),
+      },
       pipelines: pipelines.map((pipeline) => {
         const status = registry.status(pipeline._id);
 

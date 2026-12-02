@@ -147,7 +147,8 @@ function App() {
 
   // Fetch pipelines from MongoDB
   const fetchSavedPipelines = useCallback(async () => {
-    const result = await getPipelines();
+    // 200 is the server's ceiling; the dropdown wants the whole set, not the default 50.
+    const result = await getPipelines({ limit: 200 });
 
     setSavedPipelines(result.pipelines || []);
     setBackendConnected(true);
@@ -183,7 +184,7 @@ function App() {
 
     const loadOnMount = async () => {
       try {
-        const result = await getPipelines();
+        const result = await getPipelines({ limit: 200 });
 
         if (cancelled) return;
 

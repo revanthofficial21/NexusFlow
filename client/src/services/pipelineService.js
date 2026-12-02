@@ -12,9 +12,18 @@ export const savePipeline = async (pipeline) => {
   return response.data;
 };
 
-// Get all pipelines
-export const getPipelines = async () => {
-  const response = await axios.get(API_URL);
+// List pipelines. Paged and searchable; the server clamps limit to 200.
+export const getPipelines = async ({ page, limit, q } = {}) => {
+  const params = {};
+
+  if (page) params.page = page;
+  if (limit) params.limit = limit;
+  if (q) params.q = q;
+
+  const response = await axios.get(API_URL, {
+    params: Object.keys(params).length > 0 ? params : undefined,
+  });
+
   return response.data;
 };
 

@@ -200,6 +200,25 @@ async function main() {
       Boolean(listed.body?.pipelines?.some((p) => p._id === pipelineId))
     );
 
+    // Paging and search, against real data.
+    const paged = await call("GET", "/api/pipelines?limit=1");
+    check(
+      "the list reports paging",
+      paged.body?.pagination?.limit === 1 &&
+        typeof paged.body?.pagination?.totalRecords === "number",
+      `got ${JSON.stringify(paged.body?.pagination)}`
+    );
+
+    const searched = await call("GET", "/api/pipelines?q=smoke");
+    check(
+      "a name search finds the pipeline",
+      (searched.body?.pipelines || []).some((item) => item.name.includes("smoke")),
+      `got ${searched.body?.count}`
+    );
+
+    const missed = await call("GET", "/api/pipelines?q=zzz-no-such-name");
+    check("a search with no match returns none", missed.body?.count === 0, `got ${missed.body?.count}`);
+
     const updated = await call("PUT", `/api/pipelines/${pipelineId}`, {
       name: `${pipelineName} (renamed)`,
       description: "updated by smoke-test.js",
