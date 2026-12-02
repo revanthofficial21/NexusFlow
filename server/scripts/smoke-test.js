@@ -259,6 +259,16 @@ async function main() {
       `got ${anomalies.body?.readingsScanned}`
     );
 
+    // Uptime: four readings minutes apart, so a percentage is meaningful.
+    const uptime = await call("GET", "/api/telemetry/uptime");
+    const uptimeEntry = (uptime.body?.devices || []).find((entry) => entry.deviceId === deviceId);
+    check("GET /api/telemetry/uptime returns 200", uptime.status === 200, `got ${uptime.status}`);
+    check(
+      "uptime reports a percentage once there is an elapsed window",
+      typeof uptimeEntry?.uptimePercentage === "number",
+      `got ${JSON.stringify(uptimeEntry?.uptimePercentage)}`
+    );
+
     // Device registry: name a device that is already reporting.
     const named = await call("PUT", `/api/devices/${deviceId}`, {
       name: "Smoke turbine",

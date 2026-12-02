@@ -569,6 +569,21 @@ const server = app.listen(0, async () => {
     assert.match(body.message, /hour or day/);
     console.log("Test 48 passed: trends rejects an unknown interval");
 
+    // 28. Uptime validates its interval, then fails closed like everything else.
+    res = await fetch(`${base}/api/telemetry/uptime`);
+    assert.strictEqual(res.status, 503, "uptime needs a database");
+    console.log("Test 49 passed: GET /api/telemetry/uptime fails closed without a database");
+
+    res = await fetch(`${base}/api/telemetry/uptime?expectedIntervalMinutes=0`);
+    body = await res.json();
+    assert.strictEqual(res.status, 400);
+    assert.match(body.message, /between 1 and 1440/);
+    console.log("Test 50 passed: an out-of-range expected interval is rejected");
+
+    res = await fetch(`${base}/api/telemetry/uptime?expectedIntervalMinutes=abc`);
+    assert.strictEqual(res.status, 400);
+    console.log("Test 51 passed: a non-numeric expected interval is rejected");
+
     console.log("\nAll HTTP tests passed!");
   } catch (error) {
     console.error("HTTP test failed:", error.message);

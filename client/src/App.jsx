@@ -657,7 +657,7 @@ function App() {
               <span className="muted">pick one to chart it above</span>
             </div>
 
-            <DevicesPanel onSelect={setChartDevice} />
+            <DevicesPanel onSelect={setChartDevice} registry={deviceRegistry} />
           </section>
 
           {/* Pipeline Management */}

@@ -1139,7 +1139,11 @@ async function getDeviceUptime(req, res) {
         totalReadings: device.totalReadings,
         estimatedUptimeMinutes: Number(estimatedUptimeMinutes.toFixed(2)),
         estimatedDowntimeMinutes: Number(downtimeMinutes.toFixed(2)),
-        uptimePercentage: elapsedMinutes ? Number((estimatedUptimeMinutes / elapsedMinutes * 100).toFixed(2)) : 100
+        // A single reading has no elapsed window, so there is no percentage to
+        // report. Returning 100 used to make a brand-new device look perfect.
+        uptimePercentage: elapsedMinutes
+          ? Number((estimatedUptimeMinutes / elapsedMinutes * 100).toFixed(2))
+          : null
       };
     });
 

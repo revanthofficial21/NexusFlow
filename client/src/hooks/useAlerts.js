@@ -7,31 +7,14 @@ const MAX_ALERTS = 20;
 /**
  * Alert history plus live pushes.
  *
- * `acknowledged` filters the history query ("true" / "false" / undefined for all).
- * Live alerts are appended regardless of the filter - a new match is never
- * unacknowledged, so it always belongs in view.
+ * `acknowledged` filters the history query ("true" / "false" / undefined for all) and
+ * `ruleId` narrows it to one rule. A live push is a new match, so it is unacknowledged
+ * by definition: it is skipped when the view is filtered to acknowledged only, and
+ * appended otherwise.
  */
 export function useAlerts({ deviceId, acknowledged, ruleId } = {}) {
   const [alerts, setAlerts] = useState([]);
   const [connected, setConnected] = useState(false);
-
-  const load = useCallback(async () => {
-    const params = new URLSearchParams({ limit: String(MAX_ALERTS) });
-
-    if (acknowledged) params.set("acknowledged", acknowledged);
-    if (ruleId) params.set("ruleId", ruleId);
-
-    try {
-      const response = await fetch(`${BASE_URL}/api/alerts?${params}`);
-
-      if (!response.ok) return;
-
-      const data = await response.json();
-      setAlerts(data.alerts || []);
-    } catch {
-      // History is a nicety; the live socket is what matters.
-    }
-  }, [acknowledged, ruleId]);
 
   // State is set only after the await, never synchronously in the effect body.
   useEffect(() => {
@@ -79,7 +62,8 @@ export function useAlerts({ deviceId, acknowledged, ruleId } = {}) {
     if (deviceId) socket.emit("subscribe:device", { deviceId });
 
     return () => socket.disconnect();
-  }, [deviceId, acknowledged, ruleId]);
+    // ruleId does not affect the socket, only the history query above.
+  }, [deviceId, acknowledged]);
 
   /** Marks one alert acknowledged on the server, then locally. */
   const acknowledge = useCallback(
@@ -112,5 +96,5 @@ export function useAlerts({ deviceId, acknowledged, ruleId } = {}) {
     [acknowledged]
   );
 
-  return { alerts, connected, acknowledge, refresh: load };
+  return { alerts, connected, acknowledge };
 }

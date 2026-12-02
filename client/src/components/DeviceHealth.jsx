@@ -7,6 +7,7 @@ const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:5000";
 export default function DeviceHealth() {
   const [devices, setDevices] = useState([]);
   const [totalReadings, setTotalReadings] = useState(0);
+  const [uptimeById, setUptimeById] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [lastUpdated, setLastUpdated] = useState(null);
@@ -20,11 +21,14 @@ export default function DeviceHealth() {
 
     const load = async () => {
       try {
-        const response = await fetch(`${API_BASE}/api/telemetry/device-status`);
+        const [statusRes, uptimeRes] = await Promise.all([
+          fetch(`${API_BASE}/api/telemetry/device-status`),
+          fetch(`${API_BASE}/api/telemetry/uptime`),
+        ]);
 
-        if (!response.ok) throw new Error("Unable to fetch device status");
+        if (!statusRes.ok) throw new Error("Unable to fetch device status");
 
-        const data = await response.json();
+        const data = await statusRes.json();
 
         if (cancelled) return;
 
@@ -32,6 +36,17 @@ export default function DeviceHealth() {
 
         setDevices(data.devices || []);
         setTotalReadings(data.totalReadings || 0);
+
+        // Uptime is a second call, and a failure there must not blank the cards.
+        if (uptimeRes.ok) {
+          const uptimeBody = await uptimeRes.json();
+          setUptimeById(
+            Object.fromEntries(
+              (uptimeBody.devices || []).map((entry) => [entry.deviceId, entry])
+            )
+          );
+        }
+
         setLastUpdated(new Date());
         setError("");
       } catch (cause) {
@@ -150,6 +165,22 @@ export default function DeviceHealth() {
                 <div>
                   <span>Pressure</span>
                   <strong>{readings.pressure ?? "--"} kPa</strong>
+                </div>
+              </div>
+
+              <div className="health-readings">
+                <div>
+                  <span>Uptime</span>
+                  <strong>
+                    {uptimeById[device._id]?.uptimePercentage === null ||
+                    uptimeById[device._id]?.uptimePercentage === undefined
+                      ? "--"
+                      : `${uptimeById[device._id].uptimePercentage}%`}
+                  </strong>
+                </div>
+                <div>
+                  <span>Readings</span>
+                  <strong>{device.totalReadings ?? 0}</strong>
                 </div>
               </div>
 

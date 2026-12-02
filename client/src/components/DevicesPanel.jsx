@@ -20,7 +20,7 @@ const timeAgo = (timestamp) => {
  * Device rollup straight from GET /api/telemetry/stats - reading counts, average
  * and peak temperature, and when each device was last heard from.
  */
-export default function DevicesPanel({ onSelect, refreshKey = 0, registry = {} }) {
+export default function DevicesPanel({ onSelect, registry = {} }) {
   const [devices, setDevices] = useState([]);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -54,7 +54,7 @@ export default function DevicesPanel({ onSelect, refreshKey = 0, registry = {} }
     return () => {
       cancelled = true;
     };
-  }, [refreshKey]);
+  }, []);
 
   if (loading) return <p className="muted">Loading devices…</p>;
 
