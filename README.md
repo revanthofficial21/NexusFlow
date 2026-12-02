@@ -489,6 +489,16 @@ Insights reads the analysis endpoints rather than recomputing anything: complete
 per device, readings beyond 2σ of their own baseline, and hourly or daily buckets for
 one device.
 
+### Checking the two halves agree
+
+`client/tests/apiContract.test.mjs` reads every `/api/...` path the client calls and
+every route the server declares, and fails when a call has no route. It exists because
+a view shipped that fetched `/api/telemetry/summary` - an endpoint that has never
+existed - and every server test passed, since the bug was entirely on the client.
+
+Run it with the rest of the client tests: `npm test --prefix client`. It is part of
+the client job in CI.
+
 ### Canvas warnings
 
 The canvas flags a node that would fail validation while you build, instead of
