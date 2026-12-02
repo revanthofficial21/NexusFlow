@@ -150,7 +150,9 @@ const initialNodes = [
     data: {
       label: "Turbine Sensor",
       value: "Temperature: 85°C",
-      deviceId: "turbine-01",
+      // No default device: a new sensor used to bind silently to turbine-01, so a
+      // rule could watch the wrong device and look broken.
+      deviceId: "",
     },
   },
   {
@@ -316,7 +318,7 @@ export default function FlowCanvas({
               ? "Temperature: 25°C"
               : undefined,
 
-          deviceId: item.type === "sensor" ? "turbine-01" : undefined,
+          deviceId: item.type === "sensor" ? "" : undefined,
 
           windowSize:
             item.type === "average" ? 3 : undefined,

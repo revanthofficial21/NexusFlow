@@ -6,7 +6,10 @@ const { validateGraph } = require("../src/compiler/validateGraph");
 const { validatePoint } = require("../src/controllers/telemetryController");
 
 // Helpers -------------------------------------------------------------------
-const node = (id, type, data = {}) => ({ id, type, data });
+// A sensor needs a deviceId to be valid; the helper supplies one so each test can
+// exercise the rule it is actually about.
+const node = (id, type, data = {}) =>
+  ({ id, type, data: type === "sensor" ? { deviceId: "turbine-01", ...data } : data });
 const chain = (...nodes) =>
   nodes.slice(1).map((n, i) => ({
     id: `e${i}`,

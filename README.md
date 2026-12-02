@@ -474,6 +474,18 @@ to remove the batch cap entirely instead of failing loudly.
 Node 20+ and MongoDB **5.2+** (the device-status rollup uses `$top`, added in 5.2).
 The time-series collections themselves need 5.0+.
 
+### Views
+
+Six views share the header: **Rule builder** (canvas, pipelines, live chart, devices,
+alerts), **Dashboard** (one device's live readings), **Devices** (registry names,
+online state, last seen), **Alerts** (history with filters and acknowledge),
+**Insights** (data quality, anomalies, trends) and **Overview** (the workspace at a
+glance).
+
+Insights reads the analysis endpoints rather than recomputing anything: completeness
+per device, readings beyond 2σ of their own baseline, and hourly or daily buckets for
+one device.
+
 ### Canvas warnings
 
 The canvas flags a node that would fail validation while you build, instead of

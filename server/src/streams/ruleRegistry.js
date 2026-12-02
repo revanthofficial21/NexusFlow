@@ -26,7 +26,10 @@ const EDGE_ACTIVITY_INTERVAL_MS = envInt("EDGE_ACTIVITY_INTERVAL_MS", 100, {
  */
 function liveSourceFor(bus, deviceId) {
   return bus.asObservable().pipe(
-    filter((point) => !deviceId || point?.metadata?.deviceId === deviceId),
+    // Fail closed: no deviceId used to mean "every device", which turned a
+    // device-specific rule into a plant-wide one. A rule saved before deviceId was
+    // required now stays silent instead, which is the safe direction.
+    filter((point) => Boolean(deviceId) && point?.metadata?.deviceId === deviceId),
     filter((point) => typeof point?.readings?.temperature === "number"),
     map((point) => point.readings.temperature)
   );

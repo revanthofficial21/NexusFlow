@@ -7,7 +7,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { findNodeWarnings } from "../src/services/graphWarnings.js";
 
-const sensor = { id: "1", type: "sensor", data: {} };
+const sensor = { id: "1", type: "sensor", data: { deviceId: "turbine-01" } };
 const average = { id: "2", type: "average", data: { windowSize: 3 } };
 const threshold = { id: "3", type: "threshold", data: { threshold: 85 } };
 const sms = { id: "4", type: "sms", data: { to: "+919876543210" } };
@@ -24,6 +24,19 @@ test("a valid graph has no warnings", () => {
 test("a node with no input is flagged", () => {
   const warnings = findNodeWarnings([threshold], []);
   assert.match(warnings["3"], /needs an input/);
+});
+
+test("a source with no device is flagged", () => {
+  const warnings = findNodeWarnings([{ id: "1", type: "sensor", data: {} }], []);
+  assert.match(warnings["1"], /Choose a device/);
+});
+
+test("a whitespace device id counts as missing", () => {
+  const warnings = findNodeWarnings(
+    [{ id: "1", type: "sensor", data: { deviceId: "  " } }],
+    [{ id: "e1", source: "1", target: "2" }]
+  );
+  assert.match(warnings["1"], /Choose a device/);
 });
 
 test("a source with nothing downstream is flagged", () => {

@@ -10,6 +10,7 @@ import OverviewDashboard from "./components/dashboard/OverviewDashboard";
 import DevicesView from "./components/DevicesView";
 import AlertsView from "./components/AlertsView";
 import DeviceHealth from "./components/DeviceHealth";
+import InsightsView from "./components/InsightsView";
 import { NODE_LIBRARY } from "./components/graph/nodeLibrary";
 import { useDevices } from "./hooks/useDevices";
 import { deviceLabel } from "./services/deviceNames";
@@ -48,6 +49,11 @@ const PAGE_TITLES = {
     tab: "Alerts",
     title: "Alerts",
     subtitle: "Every rule match, with acknowledge.",
+  },
+  insights: {
+    tab: "Insights",
+    title: "Insights",
+    subtitle: "Data quality, anomalies and trends from what is already stored.",
   },
   overview: {
     tab: "Overview",
@@ -103,10 +109,15 @@ function App() {
   } = useAlerts({ acknowledged: alertFilter || undefined });
 
   // Live chart: one device, fed by the telemetry socket room.
-  const [chartDevice, setChartDevice] = useState("turbine-01");
-  const { devices: knownDevices, byId: deviceRegistry } = useDevices();
+  // No hardcoded default: the chart follows whichever device is reporting, and an
+  // empty id means the hook stays unsubscribed instead of joining a room that does
+  // not exist.
+  const [chartDevice, setChartDevice] = useState("");
+  const { byId: deviceRegistry, reportingDevices } = useDevices();
+
+  const activeDevice = chartDevice || reportingDevices[0]?._id || "";
   const { points: livePoints, connected: telemetryConnected } = useTelemetry({
-    deviceId: chartDevice,
+    deviceId: activeDevice,
   });
 
   // Which wires are carrying data, for the canvas glow.
@@ -477,12 +488,13 @@ function App() {
           <h3>WORKSPACE</h3>
 
           {[
-            { id: "builder", label: "âŒ˜ Rule Builder" },
-            { id: "dashboard", label: "â–¦ Dashboard" },
-            { id: "devices", label: "â—‰ Devices" },
-            { id: "alerts", label: "â™§ Alerts" },
-            { id: "device-health", label: "Device Health" },
-            { id: "overview", label: "â–¤ Overview" },
+            { id: "builder", label: "⌘ Rule Builder" },
+            { id: "dashboard", label: "▦ Dashboard" },
+            { id: "devices", label: "◉ Devices" },
+            { id: "alerts", label: "♧ Alerts" },
+            { id: "insights", label: "◇ Insights" },
+            { id: "device-health", label: "◈ Device Health" },
+            { id: "overview", label: "▤ Overview" },
           ].map((item) => (
             <button
               key={item.id}
@@ -573,13 +585,15 @@ function App() {
             </div>
           </div>
 
-          {view === "dashboard" && <TelemetryDashboard deviceId={chartDevice} />}
+          {view === "dashboard" && <TelemetryDashboard deviceId={activeDevice} />}
 
           {view === "devices" && <DevicesView onSelect={setChartDevice} />}
 
           {view === "alerts" && <AlertsView />}
 
-            {view === "device-health" && <DeviceHealth />}
+          {view === "insights" && <InsightsView />}
+
+          {view === "device-health" && <DeviceHealth />}
 
           {view === "overview" && <OverviewDashboard nodeTypes={NODE_LIBRARY} />}
 
@@ -594,23 +608,23 @@ function App() {
                 <span className={telemetryConnected ? "dot-on" : "dot-off"} />
                 <input
                   type="text"
-                  value={chartDevice}
+                  value={activeDevice}
                   onChange={(event) => setChartDevice(event.target.value)}
                   placeholder="device id"
                   aria-label="device id"
                   list="known-devices"
                 />
                 <datalist id="known-devices">
-                  {knownDevices.map((device) => (
-                    <option key={device.deviceId} value={device.deviceId}>
-                      {deviceLabel(deviceRegistry, device.deviceId)}
+                  {reportingDevices.map((device) => (
+                    <option key={device._id} value={device._id}>
+                      {deviceLabel(deviceRegistry, device._id)}
                     </option>
                   ))}
                 </datalist>
 
-                {deviceLabel(deviceRegistry, chartDevice) !== chartDevice && (
+                {deviceLabel(deviceRegistry, activeDevice) !== activeDevice && (
                   <span className="device-name">
-                    {deviceLabel(deviceRegistry, chartDevice)}
+                    {deviceLabel(deviceRegistry, activeDevice)}
                   </span>
                 )}
 
@@ -618,7 +632,7 @@ function App() {
 
                 <a
                   className="export-link"
-                  href={`${import.meta.env.VITE_API_URL || "http://localhost:5000"}/api/telemetry/export?deviceId=${encodeURIComponent(chartDevice)}`}
+                  href={`${import.meta.env.VITE_API_URL || "http://localhost:5000"}/api/telemetry/export?deviceId=${encodeURIComponent(activeDevice)}`}
                   title="Download this device's readings as CSV"
                 >
                   Export CSV
@@ -703,7 +717,7 @@ function App() {
                   onClick={handleSavePipeline}
                   disabled={pipelineLoading}
                 >
-                  ðŸ’¾ Save New
+                  💾 Save New
                 </button>
 
                 <button
@@ -712,7 +726,7 @@ function App() {
                     pipelineLoading || !selectedPipelineId
                   }
                 >
-                  ðŸ“‚ Load
+                  📂 Load
                 </button>
 
                 <button
@@ -731,7 +745,7 @@ function App() {
                   }
                   title="A paused rule stays saved but evaluates nothing"
                 >
-                  {selectedPipeline?.enabled === false ? "â–¶ï¸ Resume" : "â¸ï¸ Pause"}
+                  {selectedPipeline?.enabled === false ? "▶️ Resume" : "⏸️ Pause"}
                 </button>
 
                 <button
@@ -740,7 +754,7 @@ function App() {
                     pipelineLoading || !selectedPipelineId
                   }
                 >
-                  ðŸ—‘ï¸ Delete
+                  🗑️ Delete
                 </button>
 
                 <button
@@ -830,7 +844,7 @@ function App() {
             >
               {loading
                 ? "Executing..."
-                : "â–¶ Execute Pipeline"}
+                : "▶ Execute Pipeline"}
             </button>
           </div>
 

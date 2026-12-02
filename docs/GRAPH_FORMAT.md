@@ -37,6 +37,10 @@ before sending, which is why a payload shrinks from ~816 to ~529 bytes.
 
 - at least one node, exactly **one** `sensor` — two would each read the same stream
   and silently double every reading
+- the `sensor` must carry a non-empty `deviceId`. Without one the rule used to match
+  every device's readings, which quietly turned a device-specific rule into a
+  plant-wide one; it is a validation error now, and a rule that predates the rule
+  fails closed (matches nothing) rather than firing for everything
 - every node type must be in the table above
 - every edge must reference existing nodes; no self-loops
 - the graph must be acyclic

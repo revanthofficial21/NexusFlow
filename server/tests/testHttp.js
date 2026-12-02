@@ -90,7 +90,7 @@ const server = app.listen(0, async () => {
     // Fan-out is valid now, so this uses a genuinely broken node instead.
     const brokenOperator = {
       nodes: [
-        { id: "1", type: "sensor", data: {} },
+        { id: "1", type: "sensor", data: { deviceId: "turbine-01" } },
         { id: "2", type: "threshold", data: { threshold: 5, operator: "roughly" } },
         { id: "3", type: "alert", data: {} },
       ],
@@ -149,7 +149,7 @@ const server = app.listen(0, async () => {
       body: JSON.stringify({
         name: "valid",
         nodes: [
-          { id: "1", type: "sensor", data: {} },
+          { id: "1", type: "sensor", data: { deviceId: "turbine-01" } },
           { id: "2", type: "alert", data: {} },
         ],
         edges: [{ id: "a", source: "1", target: "2" }],
@@ -166,7 +166,7 @@ const server = app.listen(0, async () => {
       body: JSON.stringify({
         graph: {
           nodes: [
-            { id: "1", type: "sensor", data: {} },
+            { id: "1", type: "sensor", data: { deviceId: "turbine-01" } },
             { id: "2", type: "average", data: { windowSize: 2 } },
             { id: "3", type: "threshold", data: { threshold: 80, operator: "greaterThan" } },
             { id: "4", type: "alert", data: {} },
@@ -283,7 +283,7 @@ const server = app.listen(0, async () => {
       body: JSON.stringify({
         graph: {
           nodes: [
-            { id: "1", type: "sensor", data: {} },
+            { id: "1", type: "sensor", data: { deviceId: "turbine-01" } },
             { id: "2", type: "average", data: { windowSize: 2 } },
             { id: "3", type: "alert", data: {} },
             { id: "4", type: "alert", data: {} },
@@ -311,7 +311,7 @@ const server = app.listen(0, async () => {
       body: JSON.stringify({
         graph: {
           nodes: [
-            { id: "1", type: "sensor", data: {} },
+            { id: "1", type: "sensor", data: { deviceId: "turbine-01" } },
             { id: "2", type: "average", data: { windowSize: 50000 } },
             { id: "3", type: "alert", data: {} },
           ],
@@ -354,7 +354,7 @@ const server = app.listen(0, async () => {
       body: JSON.stringify({
         graph: {
           nodes: [
-            { id: "1", type: "sensor", data: {} },
+            { id: "1", type: "sensor", data: { deviceId: "turbine-01" } },
             { id: "2", type: "sms", data: { to: "call-me" } },
           ],
           edges: [{ id: "a", source: "1", target: "2" }],

@@ -43,6 +43,18 @@ async function main() {
   assert.deepStrictEqual(seen, [90, 95]);
   console.log("Test 1 passed: live source filters by device and numeric temperature");
 
+  // 1b. No device means no readings. It used to mean every device, which turned a
+  // device-specific rule into a plant-wide one.
+  const noDeviceBus = new Subject();
+  const noDeviceSeen = [];
+  liveSourceFor(noDeviceBus, null).subscribe((value) => noDeviceSeen.push(value));
+
+  noDeviceBus.next(point("turbine-01", 90));
+  noDeviceBus.next(point("pump-07", 200));
+
+  assert.deepStrictEqual(noDeviceSeen, [], "a rule with no device must match nothing");
+  console.log("Test 1b passed: a missing deviceId matches nothing, not everything");
+
   // 2. A rule compiles against the bus and subscribes to it.
   const registryBus = new Subject();
   const registry = new RuleRegistry({ bus: registryBus, logger: silentLogger });
