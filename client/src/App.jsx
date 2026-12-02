@@ -29,34 +29,49 @@ import {
 
 import "./App.css";
 
+// The single source of navigation: the header pills, the sidebar and the page
+// heading all come from here. A second hardcoded list is how 'device-health' ended up
+// reachable from the sidebar but missing from the header.
 const PAGE_TITLES = {
   builder: {
     tab: "Rule builder",
+    icon: "⌘",
     title: "Visual Rule Builder",
     subtitle: "Build and manage your IoT data pipelines visually.",
   },
   dashboard: {
     tab: "Dashboard",
+    icon: "▦",
     title: "Telemetry Dashboard",
     subtitle: "Live readings from the selected device.",
   },
   devices: {
     tab: "Devices",
+    icon: "◉",
     title: "Devices",
     subtitle: "What is reporting, and when it was last heard from.",
   },
   alerts: {
     tab: "Alerts",
+    icon: "♧",
     title: "Alerts",
     subtitle: "Every rule match, with acknowledge.",
   },
   insights: {
     tab: "Insights",
+    icon: "◇",
     title: "Insights",
     subtitle: "Data quality, anomalies and trends from what is already stored.",
   },
+  deviceHealth: {
+    tab: "Device health",
+    icon: "◈",
+    title: "Device Health",
+    subtitle: "Every device's connectivity, readings and last contact.",
+  },
   overview: {
     tab: "Overview",
+    icon: "▤",
     title: "Workspace Overview",
     subtitle: "Rules, devices, data and alerts at a glance.",
   },
@@ -487,23 +502,15 @@ function App() {
         <aside className="sidebar">
           <h3>WORKSPACE</h3>
 
-          {[
-            { id: "builder", label: "⌘ Rule Builder" },
-            { id: "dashboard", label: "▦ Dashboard" },
-            { id: "devices", label: "◉ Devices" },
-            { id: "alerts", label: "♧ Alerts" },
-            { id: "insights", label: "◇ Insights" },
-            { id: "device-health", label: "◈ Device Health" },
-            { id: "overview", label: "▤ Overview" },
-          ].map((item) => (
+          {Object.entries(PAGE_TITLES).map(([id, page]) => (
             <button
-              key={item.id}
+              key={id}
               type="button"
-              className={`nav-item${view === item.id ? " active" : ""}`}
-              onClick={() => setView(item.id)}
-              aria-current={view === item.id ? "page" : undefined}
+              className={`nav-item${view === id ? " active" : ""}`}
+              onClick={() => setView(id)}
+              aria-current={view === id ? "page" : undefined}
             >
-              {item.label}
+              {page.icon} {page.tab}
             </button>
           ))}
 
@@ -593,7 +600,7 @@ function App() {
 
           {view === "insights" && <InsightsView />}
 
-          {view === "device-health" && <DeviceHealth />}
+          {view === "deviceHealth" && <DeviceHealth />}
 
           {view === "overview" && <OverviewDashboard nodeTypes={NODE_LIBRARY} />}
 

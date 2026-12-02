@@ -2,7 +2,7 @@
 import { Activity, Wifi, WifiOff, RefreshCw, Cpu } from "lucide-react";
 import "./DeviceHealth.css";
 
-const API_BASE = "";
+const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
 export default function DeviceHealth() {
   const [devices, setDevices] = useState([]);
@@ -13,46 +13,55 @@ export default function DeviceHealth() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
 
-  const fetchDevices = async () => {
-    try {
-      const response = await fetch(`${API_BASE}/api/telemetry/summary`);
-      if (!response.ok) throw new Error("Unable to fetch device summary");
-
-      const data = await response.json();
-      if (!data.success) throw new Error(data.message || "Request failed");
-
-      setDevices(data.devices || []);
-      setTotalReadings(data.totalReadings || 0);
-      setLastUpdated(new Date());
-      setError("");
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [reloadToken, setReloadToken] = useState(0);
 
   useEffect(() => {
-    fetchDevices();
-    const interval = setInterval(fetchDevices, 10000);
-    return () => clearInterval(interval);
-  }, []);
+    let cancelled = false;
 
-  const getStatus = (timestamp) => {
-    if (!timestamp) return false;
-    const time = new Date(timestamp).getTime();
-    return Number.isFinite(time) && Date.now() - time <= 60000;
-  };
+    const load = async () => {
+      try {
+        const response = await fetch(`${API_BASE}/api/telemetry/device-status`);
+
+        if (!response.ok) throw new Error("Unable to fetch device status");
+
+        const data = await response.json();
+
+        if (cancelled) return;
+
+        if (!data.success) throw new Error(data.message || "Request failed");
+
+        setDevices(data.devices || []);
+        setTotalReadings(data.totalReadings || 0);
+        setLastUpdated(new Date());
+        setError("");
+      } catch (cause) {
+        if (!cancelled) setError(cause.message);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    load();
+
+    const timer = setInterval(load, 10000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [reloadToken]);
+
+  const getStatus = (device) => device?.status === "online";
 
   const onlineCount = devices.filter((device) =>
-    getStatus(device.latestTimestamp)
+    getStatus(device)
   ).length;
 
   const offlineCount = devices.length - onlineCount;
 
   const filteredDevices = devices.filter((device) => {
     const matchesSearch = [device._id, device.deviceType, device.location].some((value) => String(value || "").toLowerCase().includes(search.toLowerCase()));
-    const online = getStatus(device.latestTimestamp);
+    const online = getStatus(device);
     const matchesStatus = statusFilter === "all" || (statusFilter === "online" && online) || (statusFilter === "offline" && !online);
     return matchesSearch && matchesStatus;
   });
@@ -65,7 +74,7 @@ export default function DeviceHealth() {
           <h1>Device Health Monitor</h1>
           <p>Monitor real-time health and connectivity of your IoT devices.</p>
         </div>
-        <button className="health-refresh" onClick={fetchDevices}>
+        <button className="health-refresh" onClick={() => setReloadToken((value) => value + 1)}>
           <RefreshCw size={16} /> Refresh
         </button>
       </div>
@@ -112,7 +121,7 @@ export default function DeviceHealth() {
 
       <div className="health-device-list">
         {filteredDevices.map((device) => {
-          const online = getStatus(device.latestTimestamp);
+          const online = getStatus(device);
           const readings = device.latestReadings || {};
 
           return (
@@ -145,8 +154,8 @@ export default function DeviceHealth() {
               </div>
 
               <small>
-                Last seen: {device.latestTimestamp
-                  ? new Date(device.latestTimestamp).toLocaleString()
+                Last seen: {device.lastSeen
+                  ? new Date(device.lastSeen).toLocaleString()
                   : "No data"}
               </small>
             </div>
