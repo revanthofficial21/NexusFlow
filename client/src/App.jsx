@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import TelemetryDashboard from "./components/telemetry/TelemetryDashboard";
 import DashboardOverview from "./components/DashboardOverview";
 import DeviceHealth from "./components/DeviceHealth";
+import DeviceComparison from "./components/DeviceComparison";
 import AlertsDashboard from "./components/AlertsDashboard";
 import FlowCanvas from "./components/graph/FlowCanvas";
 import { executeGraph } from "./services/compilerService";
@@ -441,6 +442,7 @@ function App() {
           </button>
 
           <button className={`nav-item ${activePage === "devices" ? "active" : ""}`} onClick={() => setActivePage("devices")}>Devices</button>
+<button className={`nav-item ${activePage === "comparison" ? "active" : ""}`} onClick={() => setActivePage("comparison")}>Compare Devices</button>
 
           <button
             className={`nav-item ${
@@ -462,7 +464,9 @@ function App() {
         </aside>
 
         <main className="main-content">
-          {activePage === "devices" ? (
+          {activePage === "comparison" ? (
+    <DeviceComparison />
+  ) : activePage === "devices" ? (
             <DeviceHealth />
           ) : activePage === "alerts" ? (
             <AlertsDashboard />
@@ -860,4 +864,8 @@ function App() {
 }
 
 export default App;
+
+
+
+
 
