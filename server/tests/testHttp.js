@@ -602,6 +602,23 @@ const server = app.listen(0, async () => {
     assert.strictEqual(res.status, 503, "the escaped term still reaches the database");
     console.log("Test 55 passed: a search term with regex characters is escaped");
 
+    // 30. Gap detection: validation first, then fail closed.
+    res = await fetch(`${base}/api/telemetry/gaps`);
+    assert.strictEqual(res.status, 503, "gap detection needs a database");
+    console.log("Test 56 passed: GET /api/telemetry/gaps fails closed without a database");
+
+    res = await fetch(`${base}/api/telemetry/gaps?expectedIntervalMinutes=5000`);
+    body = await res.json();
+    assert.strictEqual(res.status, 400);
+    assert.match(body.message, /between 1 and 1440/);
+    console.log("Test 57 passed: an out-of-range gap interval is rejected");
+
+    res = await fetch(`${base}/api/telemetry/gaps?from=nope`);
+    body = await res.json();
+    assert.strictEqual(res.status, 400);
+    assert.match(body.message, /from is not a valid date/);
+    console.log("Test 58 passed: gap detection rejects an invalid date");
+
     console.log("\nAll HTTP tests passed!");
   } catch (error) {
     console.error("HTTP test failed:", error.message);

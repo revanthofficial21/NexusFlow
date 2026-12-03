@@ -313,6 +313,7 @@ a threshold and a raw alert, say), and a node with several inputs merges them. T
 parse endpoint reports `branches` - every node with more than one outgoing edge.
 | POST | `/api/compiler/execute` | Compile and run a graph against sample readings |
 | GET/POST/PUT/DELETE | `/api/pipelines` | Saved pipeline CRUD, each with a `running` flag. The list is paged and searchable: `page`, `limit` (max 200), `q` on the name |
+| GET | `/api/telemetry/gaps` | Missing readings between consecutive points: `expectedIntervalMinutes`, `deviceId`, `from`, `to` |
 | GET | `/api/telemetry/anomalies` | Readings far from their own device baseline (z-score): `deviceId`, `startDate`, `endDate`, `threshold`, `limit` |
 | GET | `/api/telemetry/quality` | Missing fields and duplicate timestamps per device, with a completeness percentage |
 | GET | `/api/telemetry/compare` | Two devices side by side |
