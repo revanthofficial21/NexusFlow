@@ -1,16 +1,23 @@
 
 import { useEffect, useState } from "react";
 import "./TelemetryDashboard.css";
+import { DEFAULT_DEVICE_ID } from "../../services/deviceNames";
 
 const API_BASE =
   import.meta.env.VITE_API_URL || "http://localhost:5000";
 
-function TelemetryDashboard() {
-  const [record, setRecord] = useState(null);
-  const [history, setHistory] = useState([]);
-  const [lastUpdated, setLastUpdated] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+function TelemetryDashboard({ deviceId = DEFAULT_DEVICE_ID }) {
+  const [snapshot, setSnapshot] = useState({
+    deviceId: null,
+    record: null,
+    history: [],
+    lastUpdated: null,
+  });
+  const [requestState, setRequestState] = useState({
+    deviceId: null,
+    loading: true,
+    error: "",
+  });
 
   useEffect(() => {
     let active = true;
@@ -18,11 +25,11 @@ function TelemetryDashboard() {
     const fetchTelemetry = async () => {
       try {
         const response = await fetch(
-          `${API_BASE}/api/telemetry/latest?deviceId=Turbine-Sensor-01&limit=8`
+          `${API_BASE}/api/telemetry/latest?deviceId=${encodeURIComponent(deviceId)}&limit=100`
         );
 
         if (!response.ok) {
-          throw new Error("Unable to fetch telemetry");
+          throw new Error(`Unable to fetch telemetry (${response.status})`);
         }
 
         const data = await response.json();
@@ -33,22 +40,33 @@ function TelemetryDashboard() {
 
         if (!active) return;
 
-        const records = [...data.records].reverse();
+        const records = (Array.isArray(data.records) ? data.records : [])
+          .slice()
+          .reverse();
+        const latest = records[records.length - 1] || null;
 
-        setRecord(records[records.length - 1] || null);
-
-        setHistory(
-          records
-            .map((item) => item.readings?.temperature)
-            .filter((value) => Number.isFinite(value))
+        const online = Boolean(
+          latest?.timestamp &&
+            Date.now() - new Date(latest.timestamp).getTime() <= 60000
         );
 
-        setLastUpdated(new Date());
-        setError("");
+        setSnapshot({
+          deviceId,
+          record: latest ? { ...latest, online } : null,
+          history: records
+            .map((item) => item.readings?.temperature)
+            .filter((value) => Number.isFinite(value)),
+          lastUpdated: new Date(),
+        });
+        setRequestState({ deviceId, loading: false, error: "" });
       } catch (err) {
-        if (active) setError(err.message);
-      } finally {
-        if (active) setLoading(false);
+        if (active) {
+          setRequestState({
+            deviceId,
+            loading: false,
+            error: err.message || "Unable to fetch telemetry",
+          });
+        }
       }
     };
 
@@ -60,14 +78,28 @@ function TelemetryDashboard() {
       active = false;
       clearInterval(interval);
     };
-  }, []);
+    // Re-fetch when the selected device changes, not just on mount.
+  }, [deviceId]);
 
-  const temperature = record?.readings?.temperature;
-  const humidity = record?.readings?.humidity;
-  const pressure = record?.readings?.pressure;
-  const deviceOnline =
-  record?.timestamp &&
-  Date.now() - new Date(record.timestamp).getTime() <= 60000;
+  const currentSnapshot = snapshot.deviceId === deviceId ? snapshot : null;
+  const record = currentSnapshot?.record || null;
+  const history = currentSnapshot?.history || [];
+  const lastUpdated = currentSnapshot?.lastUpdated || null;
+  const loading =
+    requestState.deviceId !== deviceId ? true : requestState.loading;
+  const error = requestState.deviceId === deviceId ? requestState.error : "";
+  const temperature = Number.isFinite(record?.readings?.temperature)
+    ? record.readings.temperature
+    : null;
+  const humidity = Number.isFinite(record?.readings?.humidity)
+    ? record.readings.humidity
+    : null;
+  const pressure = Number.isFinite(record?.readings?.pressure)
+    ? record.readings.pressure
+    : null;
+  // Computed when the data arrives, not during render: Date.now() in render makes
+  // the component impure and the linter rejects it.
+  const deviceOnline = Boolean(record?.online);
 
   const readings = [
     {
@@ -105,6 +137,11 @@ function TelemetryDashboard() {
 
       {loading && <p>Loading sensor readings...</p>}
       {error && <p className="telemetry-error">{error}</p>}
+      {!loading && !error && !record && (
+        <p className="telemetry-empty" role="status">
+          No telemetry is available for {deviceId} yet.
+        </p>
+      )}
 
       <div className="telemetry-cards">
         {readings.map((item) => (
@@ -159,8 +196,8 @@ function TelemetryDashboard() {
         <h2>Device Status</h2>
         <div className="telemetry-device-row">
           <div>
-            <strong>Turbine Sensor - 01</strong>
-            <p>Industrial temperature monitoring</p>
+            <strong>{deviceId}</strong>
+            <p>Selected device</p>
             <p>
               {record?.metadata?.location || "Waiting for sensor data"}
             </p>

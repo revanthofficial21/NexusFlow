@@ -15,7 +15,12 @@ import {
 
 import "@xyflow/react/dist/style.css";
 
+import { NODE_LIBRARY } from "./nodeLibrary";
+import { findNodeWarnings } from "../../services/graphWarnings";
+import { DEFAULT_DEVICE_ID } from "../../services/deviceNames";
+
 const nodeStyle = {
+  position: "relative",
   borderRadius: "12px",
   padding: "15px",
   minWidth: "165px",
@@ -24,10 +29,26 @@ const nodeStyle = {
   border: "1px solid #475569",
 };
 
+// A node that would fail validation says so on the canvas, instead of only after a
+// save comes back with a 400.
+function WarningBadge({ message }) {
+  if (!message) return null;
+
+  return (
+    <span className="node-warning-badge" title={message}>
+      !
+    </span>
+  );
+}
+
+const warnedStyle = (warning) =>
+  warning ? { ...nodeStyle, outline: "2px solid #f59e0b", outlineOffset: "2px" } : nodeStyle;
+
 // Sensor Node
 function SensorNode({ data }) {
   return (
-    <div style={{ ...nodeStyle, background: "#1d4ed8" }}>
+    <div style={{ ...warnedStyle(data.__warning), background: "#1d4ed8" }}>
+      <WarningBadge message={data.__warning} />
       <Handle type="source" position={Position.Right} />
       <div>🌡️ Data Source</div>
       <small>{data.label}</small>
@@ -39,7 +60,8 @@ function SensorNode({ data }) {
 // Moving Average Node
 function MovingAverageNode({ data }) {
   return (
-    <div style={{ ...nodeStyle, background: "#7c3aed" }}>
+    <div style={{ ...warnedStyle(data.__warning), background: "#7c3aed" }}>
+      <WarningBadge message={data.__warning} />
       <Handle type="target" position={Position.Left} />
       <Handle type="source" position={Position.Right} />
       <div>📊 Moving Average</div>
@@ -51,7 +73,8 @@ function MovingAverageNode({ data }) {
 // Threshold Node
 function ThresholdNode({ data }) {
   return (
-    <div style={{ ...nodeStyle, background: "#b45309" }}>
+    <div style={{ ...warnedStyle(data.__warning), background: "#b45309" }}>
+      <WarningBadge message={data.__warning} />
       <Handle type="target" position={Position.Left} />
       <Handle type="source" position={Position.Right} />
       <div>⚙️ Threshold</div>
@@ -61,22 +84,62 @@ function ThresholdNode({ data }) {
   );
 }
 
+// Webhook Node
+function WebhookNode({ data }) {
+  return (
+    <div style={{ ...warnedStyle(data.__warning), background: "#9333ea" }}>
+      <WarningBadge message={data.__warning} />
+      <Handle type="target" position={Position.Left} />
+      <div>🔗 Webhook</div>
+      <small>{data.label}</small>
+      <p>{data.url}</p>
+    </div>
+  );
+}
+
+// SMS Node
+function SmsNode({ data }) {
+  return (
+    <div style={{ ...warnedStyle(data.__warning), background: "#047857" }}>
+      <WarningBadge message={data.__warning} />
+      <Handle type="target" position={Position.Left} />
+      <div>📱 SMS</div>
+      <small>{data.label}</small>
+      <p>{data.to}</p>
+    </div>
+  );
+}
+
 // Alert Node
 function AlertNode({ data }) {
   return (
-    <div style={{ ...nodeStyle, background: "#be123c" }}>
+    <div style={{ ...warnedStyle(data.__warning), background: "#be123c" }}>
       <Handle type="target" position={Position.Left} />
-      <div>🚨 SMS Alert</div>
+      <WarningBadge message={data.__warning} />
+      <div>🚨 Alert</div>
       <small>{data.label}</small>
     </div>
   );
 }
+
+// React Flow mutates the node objects it is given (selected, measured, position),
+// so the module-level arrays must never be handed to it directly.
+const cloneNodes = (list) =>
+  list.map((node) => ({
+    ...node,
+    position: { ...node.position },
+    data: { ...node.data },
+  }));
+
+const cloneEdges = (list) => list.map((edge) => ({ ...edge }));
 
 const nodeTypes = {
   sensor: SensorNode,
   average: MovingAverageNode,
   threshold: ThresholdNode,
   alert: AlertNode,
+  webhook: WebhookNode,
+  sms: SmsNode,
 };
 
 // Initial graph
@@ -88,6 +151,7 @@ const initialNodes = [
     data: {
       label: "Turbine Sensor",
       value: "Temperature: 85°C",
+      deviceId: DEFAULT_DEVICE_ID,
     },
   },
   {
@@ -126,47 +190,20 @@ const initialEdges = [
   { id: "e3-4", source: "3", target: "4", animated: true },
 ];
 
-// Node library
-const library = [
-  {
-    type: "sensor",
-    name: "Data Source",
-    description: "Receive IoT sensor data",
-    icon: "🌡️",
-    color: "#1d4ed8",
-  },
-  {
-    type: "average",
-    name: "Moving Average",
-    description: "Calculate rolling average",
-    icon: "📊",
-    color: "#7c3aed",
-  },
-  {
-    type: "threshold",
-    name: "Threshold",
-    description: "Compare sensor values",
-    icon: "⚙️",
-    color: "#b45309",
-  },
-  {
-    type: "alert",
-    name: "SMS Alert",
-    description: "Trigger notifications",
-    icon: "🚨",
-    color: "#be123c",
-  },
-];
+
 
 export default function FlowCanvas({
   onGraphChange,
   initialGraph,
+  activeEdges = {},
 }) {
-  const [nodes, setNodes, onNodesChange] =
-    useNodesState(initialGraph?.nodes ?? initialNodes);
+  const [nodes, setNodes, onNodesChange] = useNodesState(
+    cloneNodes(initialGraph?.nodes ?? initialNodes)
+  );
 
-  const [edges, setEdges, onEdgesChange] =
-    useEdgesState(initialGraph?.edges ?? initialEdges);
+  const [edges, setEdges, onEdgesChange] = useEdgesState(
+    cloneEdges(initialGraph?.edges ?? initialEdges)
+  );
 
   const [selectedNodeId, setSelectedNodeId] = useState(null);
 
@@ -174,20 +211,36 @@ export default function FlowCanvas({
     (node) => node.id === selectedNodeId
   );
 
-  // Send graph data to App.jsx
+  // Send graph data to App.jsx. React Flow emits a change per mouse move while
+  // dragging, and each one used to re-render the whole app, so the notify is
+  // debounced until the graph settles.
   useEffect(() => {
-    onGraphChange?.(nodes, edges);
+    const timer = setTimeout(() => onGraphChange?.(nodes, edges), 120);
+
+    return () => clearTimeout(timer);
   }, [nodes, edges, onGraphChange]);
 
   // Connect nodes
   const onConnect = useCallback(
     (connection) => {
-      setEdges((currentEdges) =>
-        addEdge(
+      // A node cannot feed itself, and the same wire twice is a mistake, not a
+      // feature. Both were accepted and only rejected later by the backend.
+      if (connection.source === connection.target) return;
+
+      setEdges((currentEdges) => {
+        const duplicate = currentEdges.some(
+          (edge) =>
+            edge.source === connection.source &&
+            edge.target === connection.target
+        );
+
+        if (duplicate) return currentEdges;
+
+        return addEdge(
           { ...connection, animated: true },
           currentEdges
-        )
-      );
+        );
+      });
     },
     [setEdges]
   );
@@ -253,12 +306,18 @@ export default function FlowCanvas({
               ? "Window: 3 samples"
               : item.type === "threshold"
               ? "New Condition"
+              : item.type === "webhook"
+              ? "New Webhook"
+              : item.type === "sms"
+              ? "New SMS"
               : "New Notification",
 
           value:
             item.type === "sensor"
               ? "Temperature: 25°C"
               : undefined,
+
+          deviceId: item.type === "sensor" ? DEFAULT_DEVICE_ID : undefined,
 
           windowSize:
             item.type === "average" ? 3 : undefined,
@@ -275,6 +334,20 @@ export default function FlowCanvas({
             item.type === "threshold"
               ? "Greater than 105°C"
               : undefined,
+
+          url:
+            item.type === "webhook"
+              ? "https://example.com/hook"
+              : undefined,
+
+          method: item.type === "webhook" ? "POST" : undefined,
+
+          to: item.type === "sms" ? "+919876543210" : undefined,
+
+          template:
+            item.type === "sms"
+              ? "Anomaly on {{deviceId}}: {{value}}"
+              : undefined,
         },
       };
 
@@ -290,10 +363,39 @@ export default function FlowCanvas({
 
   // Reset canvas to default graph
   const resetCanvas = () => {
-    setNodes(initialNodes);
-    setEdges(initialEdges);
+    setNodes(cloneNodes(initialNodes));
+    setEdges(cloneEdges(initialEdges));
     setSelectedNodeId(null);
   };
+
+  // Derived, display-only: nodes that would fail validation are flagged while you
+  // build, rather than after a save comes back rejected. State is untouched - the
+  // warning rides on the copy handed to React Flow.
+  const nodeWarnings = findNodeWarnings(nodes, edges);
+
+  const renderedNodes = nodes.map((node) =>
+    nodeWarnings[node.id]
+      ? { ...node, data: { ...node.data, __warning: nodeWarnings[node.id] } }
+      : node
+  );
+
+  const warningCount = Object.keys(nodeWarnings).length;
+
+  // Derived, display-only: a wire that carried data in the last second is drawn
+  // brighter and animated. The underlying edge state is untouched.
+  const styledEdges = edges.map((edge) => {
+    const active = Boolean(activeEdges[edge.id]);
+
+    return {
+      ...edge,
+      animated: active,
+      style: {
+        stroke: active ? "#38bdf8" : "#64748b",
+        strokeWidth: active ? 2.5 : 1.5,
+        filter: active ? "drop-shadow(0 0 6px rgba(56,189,248,0.8))" : "none",
+      },
+    };
+  });
 
   return (
     <div className="flow-workspace">
@@ -303,7 +405,7 @@ export default function FlowCanvas({
         <h3>NODE LIBRARY</h3>
         <p>Add components to your pipeline</p>
 
-        {library.map((item) => (
+        {NODE_LIBRARY.map((item) => (
           <button
             key={item.type}
             className="library-node"
@@ -397,13 +499,17 @@ export default function FlowCanvas({
 
               <input
                 type="number"
-                value={selectedNode.data.threshold ?? 105}
-                onChange={(event) =>
+                value={selectedNode.data.threshold ?? ""}
+                onChange={(event) => {
+                  const raw = event.target.value;
+
+                  // Clearing the field used to store Number("") === 0, which
+                  // turned the rule into "alert on everything positive".
                   updateNodeData(
                     "threshold",
-                    Number(event.target.value)
-                  )
-                }
+                    raw === "" ? null : Number(raw)
+                  );
+                }}
               />
 
               <small>
@@ -412,8 +518,87 @@ export default function FlowCanvas({
             </>
           )}
 
-          {(selectedNode?.type === "sensor" ||
-            selectedNode?.type === "alert") && (
+          {selectedNode?.type === "webhook" && (
+            <>
+              <label>Webhook URL</label>
+
+              <input
+                type="url"
+                value={selectedNode.data.url ?? ""}
+                placeholder="https://example.com/hook"
+                onChange={(event) =>
+                  updateNodeData("url", event.target.value)
+                }
+              />
+
+              <label>Method</label>
+
+              <select
+                value={selectedNode.data.method || "POST"}
+                onChange={(event) =>
+                  updateNodeData("method", event.target.value)
+                }
+              >
+                <option value="POST">POST</option>
+                <option value="PUT">PUT</option>
+                <option value="PATCH">PATCH</option>
+              </select>
+
+              <small>
+                The matched value is sent as JSON when the rule fires.
+              </small>
+            </>
+          )}
+
+          {selectedNode?.type === "sms" && (
+            <>
+              <label>Phone number</label>
+
+              <input
+                type="tel"
+                value={selectedNode.data.to ?? ""}
+                placeholder="+919876543210"
+                onChange={(event) => updateNodeData("to", event.target.value)}
+              />
+
+              <label>Message template</label>
+
+              <input
+                type="text"
+                value={selectedNode.data.template ?? ""}
+                placeholder="Anomaly on {{deviceId}}: {{value}}"
+                onChange={(event) =>
+                  updateNodeData("template", event.target.value)
+                }
+              />
+
+              <small>
+                Placeholders: {"{{deviceId}}"}, {"{{metric}}"}, {"{{value}}"},
+                {" {{time}}"}.
+              </small>
+            </>
+          )}
+
+          {selectedNode?.type === "sensor" && (
+            <>
+              <label>Device ID</label>
+
+              <input
+                type="text"
+                value={selectedNode.data.deviceId ?? ""}
+                placeholder={DEFAULT_DEVICE_ID}
+                onChange={(event) =>
+                  updateNodeData("deviceId", event.target.value)
+                }
+              />
+
+              <small>
+                Live pipelines only react to telemetry from this device.
+              </small>
+            </>
+          )}
+
+          {selectedNode?.type === "alert" && (
             <p>
               Properties for this node will be configurable
               in a later step.
@@ -427,6 +612,11 @@ export default function FlowCanvas({
         <div className="canvas-toolbar">
           <span>{nodes.length} Nodes</span>
           <span>{edges.length} Connections</span>
+          {warningCount > 0 && (
+            <span className="canvas-warning">
+              {warningCount} need{warningCount === 1 ? "s" : ""} attention
+            </span>
+          )}
 
           <button onClick={resetCanvas}>
             Reset Canvas
@@ -435,8 +625,8 @@ export default function FlowCanvas({
 
         <div className="flow-canvas">
           <ReactFlow
-            nodes={nodes}
-            edges={edges}
+            nodes={renderedNodes}
+            edges={styledEdges}
             nodeTypes={nodeTypes}
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}

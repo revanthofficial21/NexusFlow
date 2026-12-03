@@ -1,0 +1,32 @@
+.health-page{color:#e5e7eb;padding:24px}
+.health-heading,.health-list-heading{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:24px}
+.health-eyebrow{font-size:11px;letter-spacing:2px;color:#38bdf8}
+.health-heading h1{font-size:28px;margin:8px 0}
+.health-heading p,.health-device-card p{color:#94a3b8}
+.health-refresh{display:flex;align-items:center;gap:8px;padding:10px 16px;border:1px solid #334155;border-radius:8px;background:#1e293b;color:#e2e8f0;cursor:pointer}
+.health-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:30px}
+.health-stat{background:#111c2e;border:1px solid #26364d;border-radius:12px;padding:20px;display:grid;gap:10px}
+.health-stat svg{color:#38bdf8}
+.health-stat span,.health-readings span{font-size:13px;color:#94a3b8}
+.health-stat strong{font-size:27px}
+.health-list-heading h2{font-size:20px}
+.health-list-heading span,.health-updated{font-size:12px;color:#94a3b8}
+.health-device-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.health-device-card{background:#111c2e;border:1px solid #26364d;border-radius:12px;padding:20px}
+.health-device-top{display:flex;justify-content:space-between;align-items:center}
+.health-device-icon{background:#1e3a5f;padding:10px;border-radius:9px;color:#38bdf8}
+.health-status{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:6px 10px;border-radius:20px}
+.health-status.online{background:#064e3b;color:#6ee7b7}
+.health-status.offline{background:#7f1d1d;color:#fca5a5}
+.health-device-card h3{font-size:17px;margin:16px 0 6px}
+.health-device-card p{font-size:13px;margin:5px 0}
+.health-readings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:16px 0;margin:14px 0;border-top:1px solid #26364d;border-bottom:1px solid #26364d}
+.health-readings div{display:grid;gap:7px}
+.health-readings strong{font-size:14px}
+.health-device-card small{font-size:11px;color:#94a3b8}
+.health-error{color:#fca5a5}
+.health-message{color:#94a3b8;padding:20px 0}
+@media(max-width:800px){.health-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.health-device-list{grid-template-columns:1fr}}
+@media(max-width:500px){.health-page{padding:14px}.health-heading{align-items:flex-start;flex-direction:column}.health-readings{gap:5px}.health-readings strong{font-size:12px}}
+
+.health-filters{display:flex;gap:12px;margin-bottom:18px}.health-filters input,.health-filters select{background:#111c2e;border:1px solid #334155;border-radius:8px;padding:11px 14px;color:#e5e7eb;outline:none}.health-filters input{flex:1;min-width:180px}.health-filters select{min-width:140px}.health-filters input:focus,.health-filters select:focus{border-color:#38bdf8}@media(max-width:500px){.health-filters{flex-direction:column}.health-filters input,.health-filters select{width:100%;box-sizing:border-box}}
