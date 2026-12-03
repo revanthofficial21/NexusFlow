@@ -1,10 +1,14 @@
 ﻿const mongoose = require("mongoose");
+const { envPath } = require("./loadEnv");
 
 const connectDB = async () => {
   const mongoURI = process.env.MONGODB_URI;
 
   if (!mongoURI) {
-    throw new Error("MONGODB_URI is missing in server/.env");
+    // Name the file the server actually reads, not the one it should have.
+    throw new Error(
+      `MONGODB_URI is not set. Add it to ${envPath} (copy server/.env.example to server/.env if you have not yet)`
+    );
   }
 
   try {

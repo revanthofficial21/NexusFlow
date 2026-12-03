@@ -449,6 +449,20 @@ poll without the secret. `npm run gen` sends the header automatically when
 `INGEST_API_KEY` is in its environment. Left empty, writes are open and the server
 prints a warning at boot.
 
+### Setup
+
+```bash
+cd server
+cp .env.example .env      # Windows: copy .env.example .env
+# then edit .env and set MONGODB_URI
+npm install
+npm run dev
+```
+
+The server reads `server/.env`. If it cannot find one it says so at boot and names the
+exact path it looked at, so a missing file is obvious instead of showing up later as a
+connection error.
+
 ### Environment variables
 
 Numeric settings are parsed defensively: a typo falls back to the default and logs

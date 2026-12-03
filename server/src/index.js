@@ -1,5 +1,6 @@
 
-require("dotenv").config({ path: require("path").resolve(__dirname, "../../.env") });
+// Must run before anything reads process.env.
+const { envPath, envFound } = require("./config/loadEnv");
 
 const http = require("node:http");
 const mongoose = require("mongoose");
@@ -18,6 +19,13 @@ const { envInt } = require("./config/env");
 const PORT = envInt("PORT", 5000, { min: 1, max: 65535 });
 
 const startServer = async () => {
+  if (envFound) {
+    console.log(`  env: ${envPath}`);
+  } else {
+    console.warn(`  env: no .env found at ${envPath}`);
+    console.warn("       copy server/.env.example to server/.env and set MONGODB_URI");
+  }
+
   try {
     // Connect MongoDB before starting the API
     await connectDB();
