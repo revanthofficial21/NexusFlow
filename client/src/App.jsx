@@ -14,7 +14,7 @@ import InsightsView from "./components/InsightsView";
 import DeviceComparison from "./components/DeviceComparison";
 import { NODE_LIBRARY } from "./components/graph/nodeLibrary";
 import { useDevices } from "./hooks/useDevices";
-import { deviceLabel } from "./services/deviceNames";
+import { DEFAULT_DEVICE_ID, deviceLabel } from "./services/deviceNames";
 import { useTelemetry } from "./hooks/useTelemetry";
 import { useEdgeActivity } from "./hooks/useEdgeActivity";
 import TelemetryChart from "./components/TelemetryChart";
@@ -51,6 +51,12 @@ const PAGE_TITLES = {
     icon: "?",
     title: "Devices",
     subtitle: "What is reporting, and when it was last heard from.",
+  },
+  comparison: {
+    tab: "Compare Devices",
+    icon: "?",
+    title: "Device Comparison",
+    subtitle: "Compare telemetry from selected devices.",
   },
   alerts: {
     tab: "Alerts",
@@ -125,16 +131,26 @@ function App() {
   } = useAlerts({ acknowledged: alertFilter || undefined });
 
   // Live chart: one device, fed by the telemetry socket room.
-  // No hardcoded default: the chart follows whichever device is reporting, and an
-  // empty id means the hook stays unsubscribed instead of joining a room that does
-  // not exist.
-  const [chartDevice, setChartDevice] = useState("");
-  const { byId: deviceRegistry, reportingDevices } = useDevices();
-
-  const activeDevice = chartDevice || reportingDevices[0]?._id || "";
-  const { points: livePoints, connected: telemetryConnected } = useTelemetry({
-    deviceId: activeDevice,
-  });
+  const [chartDevice, setChartDevice] = useState(DEFAULT_DEVICE_ID);
+  const {
+    devices: knownDevices,
+    byId: deviceRegistry,
+    reportingDevices,
+  } = useDevices();
+  const activeDevice =
+    chartDevice || reportingDevices[0]?._id || DEFAULT_DEVICE_ID;
+  const {
+    points: livePoints,
+    connected: telemetryConnected,
+    historyError: telemetryHistoryError,
+  } = useTelemetry({ deviceId: activeDevice });
+  const selectableDeviceIds = [
+    ...new Set([
+      activeDevice,
+      ...reportingDevices.map((device) => device._id),
+      ...knownDevices.map((device) => device.deviceId),
+    ].filter(Boolean)),
+  ];
 
   // Which wires are carrying data, for the canvas glow.
   const { activeEdges } = useEdgeActivity();
@@ -504,19 +520,7 @@ function App() {
         <aside className="sidebar">
           <h3>WORKSPACE</h3>
 
-<<<<<<< HEAD
           {Object.entries(PAGE_TITLES).map(([id, page]) => (
-=======
-          {[
-            { id: "builder", label: "⌘ Rule Builder" },
-            { id: "dashboard", label: "▦ Dashboard" },
-            { id: "devices", label: "◉ Devices" },
-            { id: "comparison", label: "Compare Devices" },
-            { id: "alerts", label: "♧ Alerts" },
-            { id: "device-health", label: "Device Health" },
-            { id: "overview", label: "▤ Overview" },
-          ].map((item) => (
->>>>>>> 3c6d402 (feat: add device comparison dashboard)
             <button
               key={id}
               type="button"
@@ -608,7 +612,12 @@ function App() {
 
           {view === "dashboard" && <TelemetryDashboard deviceId={activeDevice} />}
 
-          {view === "devices" && <DevicesView onSelect={setChartDevice} /> }
+          {view === "devices" && (
+            <DevicesView
+              onSelect={setChartDevice}
+              selectedDeviceId={activeDevice}
+            />
+          )}
           {view === "comparison" && <DeviceComparison />}
 
           {view === "alerts" && <AlertsView />}
@@ -637,9 +646,9 @@ function App() {
                   list="known-devices"
                 />
                 <datalist id="known-devices">
-                  {reportingDevices.map((device) => (
-                    <option key={device._id} value={device._id}>
-                      {deviceLabel(deviceRegistry, device._id)}
+                  {selectableDeviceIds.map((deviceId) => (
+                    <option key={deviceId} value={deviceId}>
+                      {deviceLabel(deviceRegistry, deviceId)}
                     </option>
                   ))}
                 </datalist>
@@ -662,6 +671,11 @@ function App() {
               </div>
             </div>
 
+            {telemetryHistoryError && (
+              <p className="pipeline-error" role="alert">
+                Historical telemetry unavailable: {telemetryHistoryError}
+              </p>
+            )}
             <TelemetryChart points={livePoints} />
           </section>
 
@@ -672,7 +686,11 @@ function App() {
               <span className="muted">pick one to chart it above</span>
             </div>
 
-            <DevicesPanel onSelect={setChartDevice} registry={deviceRegistry} />
+            <DevicesPanel
+              onSelect={setChartDevice}
+              selectedDeviceId={activeDevice}
+              registry={deviceRegistry}
+            />
           </section>
 
           {/* Pipeline Management */}

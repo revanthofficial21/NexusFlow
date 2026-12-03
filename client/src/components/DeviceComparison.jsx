@@ -17,7 +17,7 @@ export default function DeviceComparison() {
 
   const fetchDevices = async () => {
     try {
-      const response = await fetch("/api/telemetry/summary");
+      const response = await fetch("/api/telemetry/device-status");
       if (!response.ok) throw new Error("Unable to fetch device summary");
       const data = await response.json();
       if (!data.success) throw new Error(data.message || "Request failed");

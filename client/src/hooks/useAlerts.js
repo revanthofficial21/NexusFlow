@@ -1,69 +1,108 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { io } from "socket.io-client";
 
 const BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
 const MAX_ALERTS = 20;
 
+async function fetchAlertHistory(acknowledged, ruleId) {
+  const params = new URLSearchParams({ limit: String(MAX_ALERTS) });
+
+  if (acknowledged) params.set("acknowledged", acknowledged);
+  if (ruleId) params.set("ruleId", ruleId);
+
+  const response = await fetch(`${BASE_URL}/api/alerts?${params}`);
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok || !data.success) {
+    throw new Error(data.message || `Unable to load alerts (${response.status})`);
+  }
+
+  return Array.isArray(data.alerts) ? data.alerts : [];
+}
+
 /**
  * Alert history plus live pushes.
  *
- * `acknowledged` filters the history query ("true" / "false" / undefined for all) and
- * `ruleId` narrows it to one rule. A live push is a new match, so it is unacknowledged
- * by definition: it is skipped when the view is filtered to acknowledged only, and
- * appended otherwise.
+ * History and live events follow both filters. A live match is unacknowledged by
+ * definition, so it does not belong in an acknowledged-only view.
  */
 export function useAlerts({ deviceId, acknowledged, ruleId } = {}) {
   const [alerts, setAlerts] = useState([]);
   const [connected, setConnected] = useState(false);
+  const [error, setError] = useState("");
+  const historyRequestId = useRef(0);
 
-  // State is set only after the await, never synchronously in the effect body.
+  const load = useCallback(async () => {
+    const requestId = ++historyRequestId.current;
+
+    try {
+      const history = await fetchAlertHistory(acknowledged, ruleId);
+
+      if (requestId !== historyRequestId.current) return;
+
+      setAlerts(history);
+      setError("");
+    } catch (cause) {
+      if (requestId === historyRequestId.current) {
+        setError(cause.message || "Unable to load alerts");
+      }
+    }
+  }, [acknowledged, ruleId]);
+
   useEffect(() => {
-    let cancelled = false;
+    let active = true;
+    const requestId = ++historyRequestId.current;
 
     const fetchHistory = async () => {
-      const params = new URLSearchParams({ limit: String(MAX_ALERTS) });
-
-      if (acknowledged) params.set("acknowledged", acknowledged);
-      if (ruleId) params.set("ruleId", ruleId);
-
       try {
-        const response = await fetch(`${BASE_URL}/api/alerts?${params}`);
+        const history = await fetchAlertHistory(acknowledged, ruleId);
 
-        if (cancelled || !response.ok) return;
+        if (!active || requestId !== historyRequestId.current) return;
 
-        const data = await response.json();
-
-        if (!cancelled) setAlerts(data.alerts || []);
-      } catch {
-        // History is a nicety; the live socket is what matters.
+        setAlerts(history);
+        setError("");
+      } catch (cause) {
+        if (active && requestId === historyRequestId.current) {
+          setError(cause.message || "Unable to load alerts");
+        }
       }
     };
 
     fetchHistory();
 
     return () => {
-      cancelled = true;
+      active = false;
+      historyRequestId.current += 1;
     };
   }, [acknowledged, ruleId]);
 
   useEffect(() => {
+    let active = true;
     const socket = io(BASE_URL, { transports: ["websocket"] });
 
-    socket.on("connect", () => setConnected(true));
-    socket.on("disconnect", () => setConnected(false));
+    socket.on("connect", () => {
+      if (active) setConnected(true);
+    });
+    socket.on("disconnect", () => {
+      if (active) setConnected(false);
+    });
     socket.on("alert", (alert) => {
       // A new alert is unacknowledged, so it does not belong in an
       // "acknowledged only" view.
+      if (!active) return;
       if (acknowledged === "true") return;
+      if (ruleId && String(alert.ruleId) !== ruleId) return;
 
       setAlerts((previous) => [alert, ...previous].slice(0, MAX_ALERTS));
     });
 
     if (deviceId) socket.emit("subscribe:device", { deviceId });
 
-    return () => socket.disconnect();
-    // ruleId does not affect the socket, only the history query above.
-  }, [deviceId, acknowledged]);
+    return () => {
+      active = false;
+      socket.disconnect();
+    };
+  }, [deviceId, acknowledged, ruleId]);
 
   /** Marks one alert acknowledged on the server, then locally. */
   const acknowledge = useCallback(
@@ -76,9 +115,13 @@ export function useAlerts({ deviceId, acknowledged, ruleId } = {}) {
         const response = await fetch(`${BASE_URL}/api/alerts/${id}/ack`, {
           method: "PATCH",
         });
+        const body = await response.json().catch(() => ({}));
 
-        if (!response.ok) return;
+        if (!response.ok || !body.success) {
+          throw new Error(body.message || `Unable to acknowledge alert (${response.status})`);
+        }
 
+        setError("");
         setAlerts((previous) => {
           // Under the "unacknowledged" filter the row no longer belongs in view.
           if (acknowledged === "false") {
@@ -89,12 +132,12 @@ export function useAlerts({ deviceId, acknowledged, ruleId } = {}) {
             (item._id || item.id) === id ? { ...item, acknowledged: true } : item
           );
         });
-      } catch {
-        // Leave the row as it was; the next refresh will correct it.
+      } catch (cause) {
+        setError(cause.message || "Unable to acknowledge alert");
       }
     },
     [acknowledged]
   );
 
-  return { alerts, connected, acknowledge };
+  return { alerts, connected, acknowledge, refresh: load, error };
 }
