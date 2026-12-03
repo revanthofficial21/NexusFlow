@@ -1155,6 +1155,72 @@ async function getDeviceUptime(req, res) {
   }
 }
 
+
+async function getTelemetryGaps(req, res) {
+  try {
+    const interval = Number(req.query.expectedIntervalMinutes || 1);
+    if (!Number.isFinite(interval) || interval <= 0 || interval > 1440)
+      return res.status(400).json({ success: false, message: "expectedIntervalMinutes must be between 1 and 1440" });
+
+    const start = parseDateParam(req.query.from, "from");
+    const end = parseDateParam(req.query.to, "to");
+    if (start.error || end.error)
+      return res.status(400).json({ success: false, message: start.error || end.error });
+    if (start.value && end.value && start.value > end.value)
+      return res.status(400).json({ success: false, message: "from must be before to" });
+
+    const match = {};
+    if (req.query.deviceId) match["metadata.deviceId"] = req.query.deviceId;
+    if (start.value || end.value) {
+      match.timestamp = {
+        ...(start.value ? { $gte: start.value } : {}),
+        ...(end.value ? { $lte: end.value } : {})
+      };
+    }
+
+    const gaps = await Telemetry.aggregate([
+      { $match: match },
+      { $setWindowFields: {
+        partitionBy: "$metadata.deviceId",
+        sortBy: { timestamp: 1 },
+        output: {
+          previousTimestamp: { $shift: { output: "$timestamp", by: -1 } }
+        }
+      }},
+      { $match: { previousTimestamp: { $ne: null } } },
+      { $project: {
+        _id: 0,
+        deviceId: "$metadata.deviceId",
+        previousTimestamp: 1,
+        nextTimestamp: "$timestamp",
+        gapMinutes: {
+          $divide: [{ $subtract: ["$timestamp", "$previousTimestamp"] }, 60000]
+        }
+      }},
+      { $match: { gapMinutes: { $gt: interval } } },
+      { $addFields: {
+        missingReadings: {
+          $max: [0, { $subtract: [{ $ceil: { $divide: ["$gapMinutes", interval] } }, 1] }]
+        }
+      }},
+      { $sort: { gapMinutes: -1 } },
+      { $limit: 1000 }
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      expectedIntervalMinutes: interval,
+      totalGaps: gaps.length,
+      totalMissingReadings: gaps.reduce((sum, gap) => sum + gap.missingReadings, 0),
+      gaps
+    });
+  } catch (error) {
+    if (isDatabaseUnavailable(error)) return respondDatabaseUnavailable(res);
+    console.error("Telemetry gap detection error:", error.message);
+    return res.status(500).json({ success: false, message: "Failed to detect telemetry gaps" });
+  }
+}
+
 module.exports = {
   receiveTelemetry,
   receiveTelemetryBatch,
@@ -1166,6 +1232,7 @@ module.exports = {
   getDeviceAnalytics,
   getDeviceComparison,
   getDeviceUptime,
+  getTelemetryGaps,
   getDeviceTrends,
   exportTelemetryCSV,
   getTelemetryAnomalies,
