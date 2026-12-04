@@ -197,7 +197,9 @@ export default function InsightsView() {
                   <td>{device.missing.humidity}</td>
                   <td>{device.missing.pressure}</td>
                   <td>{device.duplicateReadings}</td>
-                  <td>{device.completeness}%</td>
+                  <td title={`fields reported: ${(device.fields || []).join(", ") || "none"}`}>
+                    {device.completeness}%
+                  </td>
                 </tr>
               ))}
             </tbody>

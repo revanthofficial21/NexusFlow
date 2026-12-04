@@ -262,6 +262,20 @@ async function main() {
     );
 
     // Analysis endpoints: nothing to flag in four clean points, but they must answer.
+    // A second device that only reports temperature: it is complete for what it
+    // reports, so its completeness must be 100, not 33.
+    await call("POST", "/api/telemetry/batch", [
+      { deviceId: `${deviceId}-temp-only`, deviceType: "temperature", temperature: 20, timestamp: new Date(Date.now() - 4000).toISOString() },
+      { deviceId: `${deviceId}-temp-only`, deviceType: "temperature", temperature: 21, timestamp: new Date(Date.now() - 3000).toISOString() },
+    ]);
+
+    const tempOnly = await call("GET", `/api/telemetry/quality?deviceId=${deviceId}-temp-only`);
+    check(
+      "a temperature-only device is complete for its own fields",
+      tempOnly.body?.devices?.[0]?.completeness === 100,
+      `got ${tempOnly.body?.devices?.[0]?.completeness}`
+    );
+
     const quality = await call("GET", `/api/telemetry/quality?deviceId=${deviceId}`);
     check("GET /api/telemetry/quality returns 200", quality.status === 200, `got ${quality.status}`);
     check(

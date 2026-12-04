@@ -51,6 +51,15 @@ const createPipeline = async (req, res) => {
       });
     }
 
+    // updatePipeline already refuses a non-boolean. Creating one accepted anything:
+    // enabled: "false" is not false, so the rule was created running.
+    if (enabled !== undefined && typeof enabled !== "boolean") {
+      return res.status(400).json({
+        success: false,
+        message: "enabled must be true or false",
+      });
+    }
+
     // Saving an unvalidated graph only defers the failure to /api/compiler/execute.
     const validation = validateGraph({ nodes, edges });
 

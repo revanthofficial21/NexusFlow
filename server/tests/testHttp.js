@@ -643,6 +643,36 @@ const server = app.listen(0, async () => {
     assert.strictEqual(res.status, 503);
     console.log("Test 60 passed: a single deviceId still reaches the database");
 
+    // 32. Creating a pipeline validates `enabled` the way updating does.
+    const createBody = (enabled) =>
+      JSON.stringify({
+        name: "validation probe",
+        nodes: [
+          { id: "1", type: "sensor", data: { deviceId: "turbine-01" } },
+          { id: "2", type: "alert", data: {} },
+        ],
+        edges: [{ id: "e1", source: "1", target: "2" }],
+        ...(enabled === undefined ? {} : { enabled }),
+      });
+
+    res = await fetch(`${base}/api/pipelines`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: createBody("false"),
+    });
+    body = await res.json();
+    assert.strictEqual(res.status, 400);
+    assert.match(body.message, /enabled must be true or false/);
+    console.log("Test 61 passed: creating with enabled: 'false' is rejected");
+
+    res = await fetch(`${base}/api/pipelines`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: createBody(false),
+    });
+    assert.strictEqual(res.status, 503, "a real boolean reaches the database");
+    console.log("Test 62 passed: a boolean enabled still reaches the database");
+
     console.log("\nAll HTTP tests passed!");
   } catch (error) {
     console.error("HTTP test failed:", error.message);

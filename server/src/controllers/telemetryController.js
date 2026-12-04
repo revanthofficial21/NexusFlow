@@ -1060,6 +1060,17 @@ async function getTelemetryQuality(req, res) {
             missingPressure: {
               $sum: { $cond: [{ $eq: ["$readings.pressure", null] }, 1, 0] },
             },
+            // A device that only reports temperature is complete for what it does,
+            // not 33% broken. These counts decide which fields it actually uses.
+            withTemperature: {
+              $sum: { $cond: [{ $ne: ["$readings.temperature", null] }, 1, 0] },
+            },
+            withHumidity: {
+              $sum: { $cond: [{ $ne: ["$readings.humidity", null] }, 1, 0] },
+            },
+            withPressure: {
+              $sum: { $cond: [{ $ne: ["$readings.pressure", null] }, 1, 0] },
+            },
             firstReading: { $min: "$timestamp" },
             lastReading: { $max: "$timestamp" },
           },
@@ -1100,9 +1111,21 @@ async function getTelemetryQuality(req, res) {
     );
 
     const devices = perDevice.map((device) => {
-      const expected = device.totalReadings * 3;
-      const missing =
-        device.missingTemperature + device.missingHumidity + device.missingPressure;
+      const inUse = [
+        device.withTemperature > 0 ? "temperature" : null,
+        device.withHumidity > 0 ? "humidity" : null,
+        device.withPressure > 0 ? "pressure" : null,
+      ].filter(Boolean);
+
+      const missing = {
+        temperature: device.missingTemperature,
+        humidity: device.missingHumidity,
+        pressure: device.missingPressure,
+      };
+
+      const expected = device.totalReadings * inUse.length;
+      const missingInUse = inUse.reduce((total, field) => total + missing[field], 0);
+
       const duplicate = duplicateById.get(device._id) || {
         duplicateTimestamps: 0,
         duplicateReadings: 0,
@@ -1111,33 +1134,33 @@ async function getTelemetryQuality(req, res) {
       return {
         deviceId: device._id,
         totalReadings: device.totalReadings,
-        missing: {
-          temperature: device.missingTemperature,
-          humidity: device.missingHumidity,
-          pressure: device.missingPressure,
-        },
+        fields: inUse,
+        missing,
         ...duplicate,
         firstReading: device.firstReading,
         lastReading: device.lastReading,
+        // Against the fields this device reports, so a temperature-only sensor is
+        // complete rather than a third of one.
         completeness:
-          expected === 0 ? 0 : Number((((expected - missing) / expected) * 100).toFixed(1)),
+          expected === 0
+            ? 0
+            : Number((((expected - missingInUse) / expected) * 100).toFixed(1)),
       };
     });
 
     const totals = devices.reduce(
       (accumulator, device) => ({
         readings: accumulator.readings + device.totalReadings,
+        expected: accumulator.expected + device.totalReadings * device.fields.length,
         missing:
           accumulator.missing +
-          device.missing.temperature +
-          device.missing.humidity +
-          device.missing.pressure,
+          device.fields.reduce((sum, field) => sum + device.missing[field], 0),
         duplicates: accumulator.duplicates + device.duplicateReadings,
       }),
-      { readings: 0, missing: 0, duplicates: 0 }
+      { readings: 0, expected: 0, missing: 0, duplicates: 0 }
     );
 
-    const expected = totals.readings * 3;
+    const expected = totals.expected;
 
     return res.status(200).json({
       success: true,
