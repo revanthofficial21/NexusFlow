@@ -1,5 +1,3 @@
-export const DEFAULT_DEVICE_ID = "Turbine-Sensor-01";
-
 /**
  * How a device is shown once the registry exists.
  *

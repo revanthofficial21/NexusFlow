@@ -1,6 +1,10 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { RefreshCw, GitCompareArrows, TrendingUp } from "lucide-react";
+import { useDevices } from "../hooks/useDevices";
+import { deviceLabel } from "../services/deviceNames";
 import "./DeviceComparison.css";
+
+const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
 const metrics = [
   { key: "temperature", label: "Temperature", unit: "°C" },
@@ -9,36 +13,57 @@ const metrics = [
 ];
 
 export default function DeviceComparison() {
+  const { byId: registry } = useDevices();
   const [devices, setDevices] = useState([]);
   const [firstId, setFirstId] = useState("");
   const [secondId, setSecondId] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const fetchDevices = async () => {
-    try {
-      const response = await fetch("/api/telemetry/device-status");
-      if (!response.ok) throw new Error("Unable to fetch device summary");
-      const data = await response.json();
-      if (!data.success) throw new Error(data.message || "Request failed");
-
-      const list = data.devices || [];
-      setDevices(list);
-      setFirstId((current) => list.some((d) => d._id === current) ? current : list[0]?._id || "");
-      setSecondId((current) => list.some((d) => d._id === current) ? current : list[1]?._id || "");
-      setError("");
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [reloadToken, setReloadToken] = useState(0);
 
   useEffect(() => {
-    fetchDevices();
-    const timer = setInterval(fetchDevices, 10000);
-    return () => clearInterval(timer);
-  }, []);
+    let cancelled = false;
+
+    const load = async () => {
+      try {
+        const response = await fetch(`${API_BASE}/api/telemetry/device-status`);
+
+        if (!response.ok) throw new Error("Unable to fetch device status");
+
+        const data = await response.json();
+
+        if (cancelled) return;
+
+        if (!data.success) throw new Error(data.message || "Request failed");
+
+        const list = data.devices || [];
+
+        setDevices(list);
+        // Keep the user's picks if they still exist, otherwise default to the first two.
+        setFirstId((current) =>
+          list.some((device) => device._id === current) ? current : list[0]?._id || ""
+        );
+        setSecondId((current) =>
+          list.some((device) => device._id === current) ? current : list[1]?._id || ""
+        );
+        setError("");
+      } catch (cause) {
+        if (!cancelled) setError(cause.message);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    load();
+
+    const timer = setInterval(load, 10000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [reloadToken]);
 
   const first = devices.find((d) => d._id === firstId);
   const second = devices.find((d) => d._id === secondId);
@@ -56,7 +81,7 @@ export default function DeviceComparison() {
           <h1>Device Comparison</h1>
           <p>Compare live sensor readings across your IoT devices.</p>
         </div>
-        <button className="comparison-refresh" onClick={fetchDevices}>
+        <button className="comparison-refresh" onClick={() => setReloadToken((value) => value + 1)}>
           <RefreshCw size={16} /> Refresh
         </button>
       </header>
@@ -68,7 +93,11 @@ export default function DeviceComparison() {
         <label>
           First Device
           <select value={firstId} onChange={(e) => setFirstId(e.target.value)}>
-            {devices.map((d) => <option key={d._id} value={d._id}>{d._id}</option>)}
+            {devices.map((device) => (
+              <option key={device._id} value={device._id}>
+                {deviceLabel(registry, device._id)}
+              </option>
+            ))}
           </select>
         </label>
         <div className="comparison-vs"><GitCompareArrows size={22} /> VS</div>
@@ -90,9 +119,12 @@ export default function DeviceComparison() {
             {[first, second].map((device, index) => (
               <article className="comparison-device-card" key={device._id}>
                 <span className="comparison-device-label">DEVICE {index + 1}</span>
-                <h2>{device._id}</h2>
+                <h2>{deviceLabel(registry, device._id)}</h2>
                 <p>{device.deviceType || "IoT Device"} · {device.location || "Location unavailable"}</p>
-                <small>Last reading: {device.latestTimestamp ? new Date(device.latestTimestamp).toLocaleString() : "Unavailable"}</small>
+                <small>
+                  Last reading:{" "}
+                  {device.lastSeen ? new Date(device.lastSeen).toLocaleString() : "Unavailable"}
+                </small>
               </article>
             ))}
           </div>
@@ -114,18 +146,24 @@ export default function DeviceComparison() {
                   <div className="comparison-value-row">
                     <div>
                       <strong>{a ?? "--"} <small>{metric.unit}</small></strong>
-                      <span>{first._id}</span>
+                      <span>{deviceLabel(registry, first._id)}</span>
                     </div>
                     <div className="comparison-value-right">
                       <strong>{b ?? "--"} <small>{metric.unit}</small></strong>
-                      <span>{second._id}</span>
+                      <span>{deviceLabel(registry, second._id)}</span>
                     </div>
                   </div>
                   <div className="comparison-bars">
                     <div className="comparison-bar-track"><div className="comparison-bar first" style={{ width: `${a === null ? 0 : (a / max) * 100}%` }} /></div>
                     <div className="comparison-bar-track"><div className="comparison-bar second" style={{ width: `${b === null ? 0 : (b / max) * 100}%` }} /></div>
                   </div>
-                  <p className="comparison-winner">{winner ? (winner === "Equal readings" ? winner : `Higher reading: ${winner}`) : "Reading unavailable"}</p>
+                  <p className="comparison-winner">
+                    {winner === null
+                      ? "Reading unavailable"
+                      : winner === "Equal readings"
+                      ? winner
+                      : `Higher reading: ${deviceLabel(registry, winner)}`}
+                  </p>
                 </article>
               );
             })}

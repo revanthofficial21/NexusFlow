@@ -1,12 +1,11 @@
 
 import { useEffect, useState } from "react";
 import "./TelemetryDashboard.css";
-import { DEFAULT_DEVICE_ID } from "../../services/deviceNames";
 
 const API_BASE =
   import.meta.env.VITE_API_URL || "http://localhost:5000";
 
-function TelemetryDashboard({ deviceId = DEFAULT_DEVICE_ID }) {
+function TelemetryDashboard({ deviceId = "" }) {
   const [snapshot, setSnapshot] = useState({
     deviceId: null,
     record: null,

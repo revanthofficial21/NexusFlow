@@ -17,7 +17,6 @@ import "@xyflow/react/dist/style.css";
 
 import { NODE_LIBRARY } from "./nodeLibrary";
 import { findNodeWarnings } from "../../services/graphWarnings";
-import { DEFAULT_DEVICE_ID } from "../../services/deviceNames";
 
 const nodeStyle = {
   position: "relative",
@@ -151,7 +150,9 @@ const initialNodes = [
     data: {
       label: "Turbine Sensor",
       value: "Temperature: 85°C",
-      deviceId: DEFAULT_DEVICE_ID,
+      // No default device: binding silently to one id is how a rule ends up
+      // watching the wrong device.
+      deviceId: "",
     },
   },
   {
@@ -317,7 +318,7 @@ export default function FlowCanvas({
               ? "Temperature: 25°C"
               : undefined,
 
-          deviceId: item.type === "sensor" ? DEFAULT_DEVICE_ID : undefined,
+          deviceId: item.type === "sensor" ? "" : undefined,
 
           windowSize:
             item.type === "average" ? 3 : undefined,
@@ -586,7 +587,7 @@ export default function FlowCanvas({
               <input
                 type="text"
                 value={selectedNode.data.deviceId ?? ""}
-                placeholder={DEFAULT_DEVICE_ID}
+                placeholder="turbine-01"
                 onChange={(event) =>
                   updateNodeData("deviceId", event.target.value)
                 }

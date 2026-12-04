@@ -14,7 +14,7 @@ import InsightsView from "./components/InsightsView";
 import DeviceComparison from "./components/DeviceComparison";
 import { NODE_LIBRARY } from "./components/graph/nodeLibrary";
 import { useDevices } from "./hooks/useDevices";
-import { DEFAULT_DEVICE_ID, deviceLabel } from "./services/deviceNames";
+import { deviceLabel } from "./services/deviceNames";
 import { useTelemetry } from "./hooks/useTelemetry";
 import { useEdgeActivity } from "./hooks/useEdgeActivity";
 import TelemetryChart from "./components/TelemetryChart";
@@ -131,14 +131,16 @@ function App() {
   } = useAlerts({ acknowledged: alertFilter || undefined });
 
   // Live chart: one device, fed by the telemetry socket room.
-  const [chartDevice, setChartDevice] = useState(DEFAULT_DEVICE_ID);
+  // No hardcoded default: 'Turbine-Sensor-01' is not a device this project ever
+  // creates (the generator and the seed script use turbine-01), so the chart opened
+  // on a room that does not exist and showed nothing until a device was picked.
+  const [chartDevice, setChartDevice] = useState("");
   const {
     devices: knownDevices,
     byId: deviceRegistry,
     reportingDevices,
   } = useDevices();
-  const activeDevice =
-    chartDevice || reportingDevices[0]?._id || DEFAULT_DEVICE_ID;
+  const activeDevice = chartDevice || reportingDevices[0]?._id || "";
   const {
     points: livePoints,
     connected: telemetryConnected,
