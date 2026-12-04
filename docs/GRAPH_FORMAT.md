@@ -53,6 +53,13 @@ before sending, which is why a payload shrinks from ~816 to ~529 bytes.
 - `parse` and `execute` share that validation, so a graph cannot pass one and fail
   the other
 
+## Query parameters
+
+A filter parameter is a single value. Express turns a repeated one into an array
+(`?deviceId=a&deviceId=b`), which silently changes what the filter means - Mongo matches
+either id, so a chart labelled with one device can show two. Every filtered endpoint
+answers 400 instead, via `utils/queryParam.js`.
+
 ## What a compiled rule looks like
 
 `POST /api/compiler/parse` returns the plan without running anything:

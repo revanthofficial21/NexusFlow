@@ -6,6 +6,7 @@ const {
 } = require("../utils/dbError");
 
 const { envInt } = require("../config/env");
+const { readSingle } = require("../utils/queryParam");
 
 const MAX_BATCH = envInt("INGEST_BATCH_LIMIT", 2000, { min: 1, max: 50000 });
 
@@ -224,7 +225,14 @@ async function getLatestTelemetry(req, res) {
     ? Math.min(Math.max(Math.trunc(requested), 1), 500)
     : 50;
 
-  const deviceId = req.query.deviceId;
+  const { value: deviceId, error: deviceIdError } = readSingle(
+    req.query.deviceId,
+    "deviceId"
+  );
+
+  if (deviceIdError) {
+    return res.status(400).json({ success: false, message: deviceIdError });
+  }
 
   // Date range filtering, as the dashboard needs for "last hour" style views.
   const start = parseDateParam(req.query.startDate, "startDate");
@@ -345,7 +353,14 @@ async function getTelemetryHistory(req, res) {
     ? Math.min(Math.max(requestedLimit, 1), 100)
     : 20;
 
-  const deviceId = req.query.deviceId;
+  const { value: deviceId, error: deviceIdError } = readSingle(
+    req.query.deviceId,
+    "deviceId"
+  );
+
+  if (deviceIdError) {
+    return res.status(400).json({ success: false, message: deviceIdError });
+  }
 
   try {
     const query = {};
@@ -461,7 +476,14 @@ function csvCell(value) {
  * unbounded: EXPORT_MAX_ROWS readings per request.
  */
 async function exportTelemetryCSV(req, res) {
-  const deviceId = req.query.deviceId;
+  const { value: deviceId, error: deviceIdError } = readSingle(
+    req.query.deviceId,
+    "deviceId"
+  );
+
+  if (deviceIdError) {
+    return res.status(400).json({ success: false, message: deviceIdError });
+  }
   const start = parseDateParam(req.query.startDate, "startDate");
   const end = parseDateParam(req.query.endDate, "endDate");
 
@@ -549,7 +571,20 @@ async function exportTelemetryCSV(req, res) {
 
 async function getTelemetryAlerts(req, res) {
   try {
-    const { deviceId, startDate, endDate } = req.query;
+    const { startDate, endDate } = req.query;
+
+    // Read through readSingle: a repeated ?deviceId= arrives as an array, and
+    // deviceId.trim() on an array threw a 500 here.
+    const { value: alertDeviceId, error: alertDeviceError } = readSingle(
+      req.query.deviceId,
+      "deviceId"
+    );
+
+    if (alertDeviceError) {
+      return res.status(400).json({ success: false, message: alertDeviceError });
+    }
+
+    const deviceId = alertDeviceId;
     const temperatureLimit = req.query.temperatureLimit === undefined ? 40 : Number(req.query.temperatureLimit);
     const humidityLimit = req.query.humidityLimit === undefined ? 80 : Number(req.query.humidityLimit);
 
@@ -828,7 +863,14 @@ async function getDeviceComparison(req, res) {
  * changed" view.
  */
 async function getTelemetryAnomalies(req, res) {
-  const deviceId = req.query.deviceId;
+  const { value: deviceId, error: deviceIdError } = readSingle(
+    req.query.deviceId,
+    "deviceId"
+  );
+
+  if (deviceIdError) {
+    return res.status(400).json({ success: false, message: deviceIdError });
+  }
   const start = parseDateParam(req.query.startDate, "startDate");
   const end = parseDateParam(req.query.endDate, "endDate");
 
@@ -971,7 +1013,14 @@ async function getTelemetryAnomalies(req, res) {
  * analysis later, so they are counted per device rather than assumed absent.
  */
 async function getTelemetryQuality(req, res) {
-  const deviceId = req.query.deviceId;
+  const { value: deviceId, error: deviceIdError } = readSingle(
+    req.query.deviceId,
+    "deviceId"
+  );
+
+  if (deviceIdError) {
+    return res.status(400).json({ success: false, message: deviceIdError });
+  }
   const start = parseDateParam(req.query.startDate, "startDate");
   const end = parseDateParam(req.query.endDate, "endDate");
 
@@ -1170,7 +1219,16 @@ async function getTelemetryGaps(req, res) {
       return res.status(400).json({ success: false, message: "from must be before to" });
 
     const match = {};
-    if (req.query.deviceId) match["metadata.deviceId"] = req.query.deviceId;
+    const { value: gapDeviceId, error: gapDeviceError } = readSingle(
+      req.query.deviceId,
+      "deviceId"
+    );
+
+    if (gapDeviceError) {
+      return res.status(400).json({ success: false, message: gapDeviceError });
+    }
+
+    if (gapDeviceId) match["metadata.deviceId"] = gapDeviceId;
     if (start.value || end.value) {
       match.timestamp = {
         ...(start.value ? { $gte: start.value } : {}),
@@ -1211,6 +1269,9 @@ async function getTelemetryGaps(req, res) {
       success: true,
       expectedIntervalMinutes: interval,
       totalGaps: gaps.length,
+      // The aggregate is capped at 1000 gaps, so these totals describe what is
+      // returned - truncated says so rather than letting a partial count look exact.
+      truncated: gaps.length === 1000,
       totalMissingReadings: gaps.reduce((sum, gap) => sum + gap.missingReadings, 0),
       gaps
     });

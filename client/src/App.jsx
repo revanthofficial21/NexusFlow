@@ -410,6 +410,9 @@ function App() {
       // The canvas still showed the deleted pipeline, and the next save silently
       // created a new one from that stale graph.
       setSelectedPipelineId("");
+      // Clearing the id alone left the status bar describing a rule that no longer
+      // exists, and Pause / Resume would then act on it.
+      setSelectedPipeline(null);
       setCanvasInitialGraph(null);
       setCanvasKey((current) => current + 1);
       setGraph({ nodes: [], edges: [] });

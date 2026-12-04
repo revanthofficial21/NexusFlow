@@ -619,6 +619,30 @@ const server = app.listen(0, async () => {
     assert.match(body.message, /from is not a valid date/);
     console.log("Test 58 passed: gap detection rejects an invalid date");
 
+    // 31. A repeated deviceId must not change what a filter means, and must never
+    // crash: one endpoint read .trim() off the array and answered 500.
+    for (const path of [
+      "/api/telemetry/latest",
+      "/api/telemetry/history",
+      "/api/telemetry/export",
+      "/api/telemetry/anomalies",
+      "/api/telemetry/quality",
+      "/api/telemetry/gaps",
+      "/api/telemetry/alerts",
+    ]) {
+      res = await fetch(`${base}${path}?deviceId=a&deviceId=b`);
+      body = await res.json().catch(() => ({}));
+
+      assert.strictEqual(res.status, 400, `${path} should reject a repeated deviceId`);
+      assert.match(body.message, /deviceId must be a single value/);
+    }
+    console.log("Test 59 passed: a repeated deviceId is a 400 on every filtered endpoint");
+
+    // A single value still reaches the database.
+    res = await fetch(`${base}/api/telemetry/latest?deviceId=turbine-01`);
+    assert.strictEqual(res.status, 503);
+    console.log("Test 60 passed: a single deviceId still reaches the database");
+
     console.log("\nAll HTTP tests passed!");
   } catch (error) {
     console.error("HTTP test failed:", error.message);
