@@ -79,6 +79,7 @@ The registry is the only caller that sets `live`.
 | Failure | What happens |
 | --- | --- |
 | Mongo unreachable | 503 in milliseconds; `/api/health` reports `degraded` |
+| Collections growing without limit | Telemetry expires after `TELEMETRY_RETENTION_DAYS`, alerts after `ALERT_RETENTION_DAYS`; both TTL indexes are reconciled at boot |
 | Bad graph | 400 with every validation error, from `/parse` and `/execute` alike |
 | Failed webhook | Three attempts (200ms, 500ms backoff) on network errors, 5xx and 429; a 4xx is not retried. Final failure is recorded as a critical alert |
 | Failed SMS | Recorded on the alert with the provider's error |

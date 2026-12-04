@@ -480,6 +480,7 @@ to remove the batch cap entirely instead of failing loudly.
 | `INGEST_BATCH_LIMIT` | 2000 | max points per `/batch` call |
 | `EXPORT_MAX_ROWS` | 10000 | max rows in a CSV export |
 | `TELEMETRY_RETENTION_DAYS` | 30 | time-series TTL, applied at creation and via `collMod` |
+| `ALERT_RETENTION_DAYS` | 90 | alert-history TTL; kept longer than readings because it is the audit trail |
 | `ALERT_COOLDOWN_MS` | 30000 | minimum gap between two alerts from one rule |
 | `EDGE_ACTIVITY_INTERVAL_MS` | 100 | minimum gap between edge-activity events per wire |
 | `SMS_PROVIDER` | `log` | `log` records, `fail` simulates an outage |

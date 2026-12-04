@@ -8,6 +8,7 @@ const mongoose = require("mongoose");
 const app = require("./app");
 const connectDB = require("./config/db");
 const { ensureTelemetryCollection } = require("./config/timeseries");
+const { ensureAlertRetention } = require("./config/alertRetention");
 const Pipeline = require("./models/Pipeline");
 const { getRegistry } = require("./streams/ruleRegistry");
 const { telemetryStream } = require("./streams/telemetryBus");
@@ -32,6 +33,7 @@ const startServer = async () => {
 
     // Creates the time-series collection on first boot; no-op afterwards.
     await ensureTelemetryCollection();
+    await ensureAlertRetention();
 
     // Compile every saved rule against the live telemetry bus, so rules survive
     // a restart without being re-saved.
