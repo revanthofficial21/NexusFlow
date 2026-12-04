@@ -535,53 +535,228 @@ async function getDeviceTrends(req, res) {
 module.exports.getDeviceAnalytics = getDeviceAnalytics;
 module.exports.getDeviceTrends = getDeviceTrends;
 
+const TELEMETRY_SENSOR_FIELDS = ["temperature", "humidity", "pressure"];
+
+function roundToTwoDecimals(value) {
+  return value == null ? null : Number(value.toFixed(2));
+}
+
 async function getTelemetryDataQuality(req, res) {
   try {
-    const { deviceId, from, to } = req.query;
-    const match = {};
-
-    if (deviceId) match["metadata.deviceId"] = deviceId.trim();
-
-    const start = from ? new Date(from) : null;
-    const end = to ? new Date(to) : null;
-
-    if ((from && isNaN(start.getTime())) || (to && isNaN(end.getTime())) || (start && end && start > end)) {
-      return res.status(400).json({ success: false, message: "Invalid date range" });
+    const filters = {};
+    for (const field of ["deviceId", "deviceType", "location"]) {
+      const value = req.query[field];
+      if (value === undefined) continue;
+      if (typeof value !== "string" || !value.trim()) {
+        return res.status(400).json({
+          success: false,
+          message: `${field} must be a non-empty string`
+        });
+      }
+      filters[field] = value.trim();
     }
 
+    const parseDate = (value, field, isEndDate = false) => {
+      if (value === undefined) return null;
+      if (typeof value !== "string" || !value.trim()) {
+        return { error: `${field} must be a valid date` };
+      }
+
+      const dateString = value.trim();
+      const date = new Date(dateString);
+      if (Number.isNaN(date.getTime())) {
+        return { error: `${field} must be a valid date` };
+      }
+
+      if (isEndDate && /^\d{4}-\d{2}-\d{2}$/.test(dateString)) {
+        date.setUTCHours(23, 59, 59, 999);
+      }
+      return date;
+    };
+
+    const start = parseDate(req.query.from, "from");
+    const end = parseDate(req.query.to, "to", true);
+    if (start && !(start instanceof Date)) {
+      return res.status(400).json({ success: false, message: start.error });
+    }
+    if (end && !(end instanceof Date)) {
+      return res.status(400).json({ success: false, message: end.error });
+    }
+    if (start && end && start > end) {
+      return res.status(400).json({
+        success: false,
+        message: "from must be before or equal to to"
+      });
+    }
+
+    const match = {};
+    if (filters.deviceId) match["metadata.deviceId"] = filters.deviceId;
+    if (filters.deviceType) match["metadata.deviceType"] = filters.deviceType;
+    if (filters.location) match["metadata.location"] = filters.location;
     if (start || end) {
       match.timestamp = {};
       if (start) match.timestamp.$gte = start;
       if (end) match.timestamp.$lte = end;
     }
 
-    const data = await mongoose.connection.db.collection("telemetry").aggregate([
+    const missingValueExpressions = TELEMETRY_SENSOR_FIELDS.map(field => ({
+      $in: [{ $type: `$readings.${field}` }, ["missing", "null"]]
+    }));
+    const validNumericExpressions = TELEMETRY_SENSOR_FIELDS.map(field => ({
+      $cond: [
+        { $isNumber: `$readings.${field}` },
+        {
+          $not: [{
+            $in: [
+              { $toString: `$readings.${field}` },
+              ["NaN", "Infinity", "-Infinity"]
+            ]
+          }]
+        },
+        false
+      ]
+    }));
+    const validValueExpressions = validNumericExpressions.map(expression => ({
+      $cond: [expression, 1, 0]
+    }));
+    const invalidValueExpressions = TELEMETRY_SENSOR_FIELDS.map((field, index) => ({
+      $cond: [
+        missingValueExpressions[index],
+        0,
+        { $cond: [validNumericExpressions[index], 0, 1] }
+      ]
+    }));
+    const missingSensorValues = {
+      $add: missingValueExpressions.map(expression => ({
+        $cond: [expression, 1, 0]
+      }))
+    };
+    const validSensorValues = { $add: validValueExpressions };
+    const invalidSensorValues = { $add: invalidValueExpressions };
+
+    const pipeline = [
       { $match: match },
       {
+        $set: {
+          _quality: {
+            missingSensorValues,
+            validSensorValues,
+            invalidSensorValues,
+            validReading: {
+              $and: [
+                { $gt: [validSensorValues, 0] },
+                { $eq: [invalidSensorValues, 0] }
+              ]
+            },
+            invalidReading: { $gt: [invalidSensorValues, 0] }
+          }
+        }
+      },
+      {
         $group: {
-          _id: "$metadata.deviceId",
+          _id: {
+            deviceId: "$metadata.deviceId",
+            timestamp: "$timestamp",
+            readings: "$readings"
+          },
+          deviceType: { $first: "$metadata.deviceType" },
+          location: { $first: "$metadata.location" },
           totalReadings: { $sum: 1 },
-          missingTemperature: { $sum: { $cond: [{ $eq: [{ $type: "$readings.temperature" }, "missing"] }, 1, 0] } },
-          missingHumidity: { $sum: { $cond: [{ $eq: [{ $type: "$readings.humidity" }, "missing"] }, 1, 0] } },
-          validTemperature: { $sum: { $cond: [{ $isNumber: "$readings.temperature" }, 1, 0] } },
-          validHumidity: { $sum: { $cond: [{ $isNumber: "$readings.humidity" }, 1, 0] } }
+          validReadings: {
+            $sum: { $cond: ["$_quality.validReading", 1, 0] }
+          },
+          invalidReadings: {
+            $sum: { $cond: ["$_quality.invalidReading", 1, 0] }
+          },
+          missingSensorValues: { $sum: "$_quality.missingSensorValues" },
+          validSensorValues: { $sum: "$_quality.validSensorValues" },
+          invalidSensorValues: { $sum: "$_quality.invalidSensorValues" }
+        }
+      },
+      {
+        $group: {
+          _id: {
+            deviceId: "$_id.deviceId",
+            timestamp: "$_id.timestamp"
+          },
+          deviceType: { $first: "$deviceType" },
+          location: { $first: "$location" },
+          totalReadings: { $sum: "$totalReadings" },
+          uniqueTimestampReadings: { $sum: 1 },
+          duplicateReadings: {
+            $sum: { $subtract: ["$totalReadings", 1] }
+          },
+          validReadings: { $sum: "$validReadings" },
+          invalidReadings: { $sum: "$invalidReadings" },
+          missingSensorValues: { $sum: "$missingSensorValues" },
+          validSensorValues: { $sum: "$validSensorValues" },
+          invalidSensorValues: { $sum: "$invalidSensorValues" }
+        }
+      },
+      {
+        $setWindowFields: {
+          partitionBy: "$_id.deviceId",
+          sortBy: { "_id.timestamp": 1 },
+          output: {
+            previousTimestamp: {
+              $shift: { output: "$_id.timestamp", by: -1 }
+            }
+          }
+        }
+      },
+      {
+        $set: {
+          intervalMs: {
+            $cond: [
+              { $eq: ["$previousTimestamp", null] },
+              "$$REMOVE",
+              { $subtract: ["$_id.timestamp", "$previousTimestamp"] }
+            ]
+          }
+        }
+      },
+      {
+        $group: {
+          _id: "$_id.deviceId",
+          deviceType: { $first: "$deviceType" },
+          location: { $first: "$location" },
+          totalReadings: { $sum: "$totalReadings" },
+          receivedReadings: { $sum: 1 },
+          duplicateReadings: { $sum: "$duplicateReadings" },
+          validReadings: { $sum: "$validReadings" },
+          invalidReadings: { $sum: "$invalidReadings" },
+          missingSensorValues: { $sum: "$missingSensorValues" },
+          validSensorValues: { $sum: "$validSensorValues" },
+          invalidSensorValues: { $sum: "$invalidSensorValues" },
+          firstReadingTimestamp: { $min: "$_id.timestamp" },
+          latestReadingTimestamp: { $max: "$_id.timestamp" },
+          averageIntervalMs: { $avg: "$intervalMs" },
+          inferredReportingIntervalMs: { $min: "$intervalMs" }
         }
       },
       {
         $project: {
           _id: 0,
           deviceId: "$_id",
+          deviceType: 1,
+          location: 1,
           totalReadings: 1,
-          missingTemperature: 1,
-          missingHumidity: 1,
-          validTemperature: 1,
-          validHumidity: 1,
+          receivedReadings: 1,
+          validReadings: 1,
+          invalidReadings: 1,
+          missingSensorValues: 1,
+          invalidSensorValues: 1,
+          duplicateReadings: 1,
+          firstReadingTimestamp: 1,
+          latestReadingTimestamp: 1,
+          averageIntervalMs: 1,
+          inferredReportingIntervalMs: 1,
           completenessPercentage: {
             $round: [{
               $multiply: [{
                 $divide: [
-                  { $add: ["$validTemperature", "$validHumidity"] },
-                  { $multiply: ["$totalReadings", 2] }
+                  "$validSensorValues",
+                  { $multiply: ["$totalReadings", TELEMETRY_SENSOR_FIELDS.length] }
                 ]
               }, 100]
             }, 2]
@@ -589,17 +764,55 @@ async function getTelemetryDataQuality(req, res) {
         }
       },
       { $sort: { deviceId: 1 } }
-    ]).toArray();
+    ];
 
-    return res.json({
+    const results = await mongoose.connection.db
+      .collection("telemetry")
+      .aggregate(pipeline, { allowDiskUse: true })
+      .toArray();
+
+    const data = results.map(result => {
+      const rangeStart = start || result.firstReadingTimestamp;
+      const rangeEnd = end || result.latestReadingTimestamp;
+      const interval = result.inferredReportingIntervalMs;
+      const expectedReadings = Number.isFinite(interval) && interval > 0
+        ? Math.max(1, Math.floor((rangeEnd - rangeStart) / interval) + 1)
+        : null;
+      const reportingConsistencyPercentage = expectedReadings === null
+        ? null
+        : roundToTwoDecimals(Math.min(
+          result.receivedReadings / expectedReadings * 100,
+          100
+        ));
+
+      return {
+        ...result,
+        averageIntervalMs: roundToTwoDecimals(result.averageIntervalMs),
+        inferredReportingIntervalMs: roundToTwoDecimals(interval),
+        expectedReadings,
+        reportingConsistencyPercentage,
+        reliabilityStatus: expectedReadings === null ? "insufficient-data" : "calculated"
+      };
+    });
+
+    return res.status(200).json({
       success: true,
-      filters: { deviceId: deviceId || null, from: from || null, to: to || null },
+      filters: {
+        deviceId: filters.deviceId || null,
+        deviceType: filters.deviceType || null,
+        location: filters.location || null,
+        from: req.query.from || null,
+        to: req.query.to || null
+      },
       deviceCount: data.length,
       data
     });
   } catch (error) {
     console.error("Telemetry data quality error:", error.message);
-    return res.status(500).json({ success: false, message: "Failed to calculate telemetry data quality" });
+    return res.status(500).json({
+      success: false,
+      message: "Failed to calculate telemetry data quality"
+    });
   }
 }
 
