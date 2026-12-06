@@ -1,4 +1,4 @@
-﻿
+
 import { useCallback, useEffect, useState } from "react";
 
 import FlowCanvas from "./components/graph/FlowCanvas";
@@ -11,6 +11,7 @@ import DevicesView from "./components/DevicesView";
 import AlertsView from "./components/AlertsView";
 import DeviceHealth from "./components/DeviceHealth";
 import InsightsView from "./components/InsightsView";
+import DeviceComparison from "./components/DeviceComparison";
 import { NODE_LIBRARY } from "./components/graph/nodeLibrary";
 import { useDevices } from "./hooks/useDevices";
 import { deviceLabel } from "./services/deviceNames";
@@ -35,43 +36,49 @@ import "./App.css";
 const PAGE_TITLES = {
   builder: {
     tab: "Rule builder",
-    icon: "⌘",
+    icon: "?",
     title: "Visual Rule Builder",
     subtitle: "Build and manage your IoT data pipelines visually.",
   },
   dashboard: {
     tab: "Dashboard",
-    icon: "▦",
+    icon: "?",
     title: "Telemetry Dashboard",
     subtitle: "Live readings from the selected device.",
   },
   devices: {
     tab: "Devices",
-    icon: "◉",
+    icon: "?",
     title: "Devices",
     subtitle: "What is reporting, and when it was last heard from.",
   },
+  comparison: {
+    tab: "Compare Devices",
+    icon: "?",
+    title: "Device Comparison",
+    subtitle: "Compare telemetry from selected devices.",
+  },
   alerts: {
     tab: "Alerts",
-    icon: "♧",
+    icon: "?",
     title: "Alerts",
     subtitle: "Every rule match, with acknowledge.",
   },
   insights: {
     tab: "Insights",
-    icon: "◇",
+    icon: "?",
     title: "Insights",
     subtitle: "Data quality, anomalies and trends from what is already stored.",
   },
   deviceHealth: {
     tab: "Device health",
-    icon: "◈",
+    icon: "?",
     title: "Device Health",
     subtitle: "Every device's connectivity, readings and last contact.",
   },
   overview: {
     tab: "Overview",
-    icon: "▤",
+    icon: "?",
     title: "Workspace Overview",
     subtitle: "Rules, devices, data and alerts at a glance.",
   },
@@ -124,16 +131,28 @@ function App() {
   } = useAlerts({ acknowledged: alertFilter || undefined });
 
   // Live chart: one device, fed by the telemetry socket room.
-  // No hardcoded default: the chart follows whichever device is reporting, and an
-  // empty id means the hook stays unsubscribed instead of joining a room that does
-  // not exist.
+  // No hardcoded default: 'Turbine-Sensor-01' is not a device this project ever
+  // creates (the generator and the seed script use turbine-01), so the chart opened
+  // on a room that does not exist and showed nothing until a device was picked.
   const [chartDevice, setChartDevice] = useState("");
-  const { byId: deviceRegistry, reportingDevices } = useDevices();
-
+  const {
+    devices: knownDevices,
+    byId: deviceRegistry,
+    reportingDevices,
+  } = useDevices();
   const activeDevice = chartDevice || reportingDevices[0]?._id || "";
-  const { points: livePoints, connected: telemetryConnected } = useTelemetry({
-    deviceId: activeDevice,
-  });
+  const {
+    points: livePoints,
+    connected: telemetryConnected,
+    historyError: telemetryHistoryError,
+  } = useTelemetry({ deviceId: activeDevice });
+  const selectableDeviceIds = [
+    ...new Set([
+      activeDevice,
+      ...reportingDevices.map((device) => device._id),
+      ...knownDevices.map((device) => device.deviceId),
+    ].filter(Boolean)),
+  ];
 
   // Which wires are carrying data, for the canvas glow.
   const { activeEdges } = useEdgeActivity();
@@ -549,7 +568,7 @@ function App() {
                     <span>{alert.message}</span>
                     <small>
                       {new Date(alert.at).toLocaleTimeString()}
-                      {alert.acknowledged ? " Â· acknowledged" : ""}
+                      {alert.acknowledged ? " · acknowledged" : ""}
                     </small>
                     {!alert.acknowledged && (
                       <button
@@ -598,7 +617,13 @@ function App() {
 
           {view === "dashboard" && <TelemetryDashboard deviceId={activeDevice} />}
 
-          {view === "devices" && <DevicesView onSelect={setChartDevice} />}
+          {view === "devices" && (
+            <DevicesView
+              onSelect={setChartDevice}
+              selectedDeviceId={activeDevice}
+            />
+          )}
+          {view === "comparison" && <DeviceComparison />}
 
           {view === "alerts" && <AlertsView />}
 
@@ -626,9 +651,9 @@ function App() {
                   list="known-devices"
                 />
                 <datalist id="known-devices">
-                  {reportingDevices.map((device) => (
-                    <option key={device._id} value={device._id}>
-                      {deviceLabel(deviceRegistry, device._id)}
+                  {selectableDeviceIds.map((deviceId) => (
+                    <option key={deviceId} value={deviceId}>
+                      {deviceLabel(deviceRegistry, deviceId)}
                     </option>
                   ))}
                 </datalist>
@@ -651,6 +676,11 @@ function App() {
               </div>
             </div>
 
+            {telemetryHistoryError && (
+              <p className="pipeline-error" role="alert">
+                Historical telemetry unavailable: {telemetryHistoryError}
+              </p>
+            )}
             <TelemetryChart points={livePoints} />
           </section>
 
@@ -661,7 +691,11 @@ function App() {
               <span className="muted">pick one to chart it above</span>
             </div>
 
-            <DevicesPanel onSelect={setChartDevice} registry={deviceRegistry} />
+            <DevicesPanel
+              onSelect={setChartDevice}
+              selectedDeviceId={activeDevice}
+              registry={deviceRegistry}
+            />
           </section>
 
           {/* Pipeline Management */}
@@ -728,7 +762,7 @@ function App() {
                   onClick={handleSavePipeline}
                   disabled={pipelineLoading}
                 >
-                  💾 Save New
+                  ?? Save New
                 </button>
 
                 <button
@@ -737,7 +771,7 @@ function App() {
                     pipelineLoading || !selectedPipelineId
                   }
                 >
-                  📂 Load
+                  ?? Load
                 </button>
 
                 <button
@@ -746,7 +780,7 @@ function App() {
                     pipelineLoading || !selectedPipelineId
                   }
                 >
-                  âœï¸ Update
+                  ✏️ Update
                 </button>
 
                 <button
@@ -756,7 +790,7 @@ function App() {
                   }
                   title="A paused rule stays saved but evaluates nothing"
                 >
-                  {selectedPipeline?.enabled === false ? "▶️ Resume" : "⏸️ Pause"}
+                  {selectedPipeline?.enabled === false ? "?? Resume" : "?? Pause"}
                 </button>
 
                 <button
@@ -765,14 +799,14 @@ function App() {
                     pipelineLoading || !selectedPipelineId
                   }
                 >
-                  🗑️ Delete
+                  ??? Delete
                 </button>
 
                 <button
                   onClick={loadSavedPipelines}
                   disabled={pipelineLoading}
                 >
-                  â†» Refresh
+                  ↻ Refresh
                 </button>
 
               </div>
@@ -783,7 +817,7 @@ function App() {
 
               {pipelineMessage && (
                 <p className="pipeline-success">
-                  âœ“ {pipelineMessage}
+                  ✓ {pipelineMessage}
                 </p>
               )}
 
@@ -826,7 +860,7 @@ function App() {
                 ? "Paused"
                 : "Running"}
               {selectedPipeline?.suppressedAlerts > 0 &&
-                ` Â· ${selectedPipeline.suppressedAlerts} suppressed`}
+                ` · ${selectedPipeline.suppressedAlerts} suppressed`}
             </div>
           </div>
 
@@ -855,7 +889,7 @@ function App() {
             >
               {loading
                 ? "Executing..."
-                : "▶ Execute Pipeline"}
+                : "? Execute Pipeline"}
             </button>
           </div>
 
@@ -928,7 +962,7 @@ function App() {
             {executionResult && (
               <div>
                 <p style={{ color: "#4ade80" }}>
-                  âœ“ {executionResult.message}
+                  ✓ {executionResult.message}
                 </p>
 
                 <div
@@ -982,5 +1016,10 @@ function App() {
 }
 
 export default App;
+
+
+
+
+
 
 

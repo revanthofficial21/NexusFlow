@@ -793,6 +793,11 @@ body {
   border-color: #38bdf8;
 }
 
+.device-card[aria-pressed="true"] {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.1);
+}
+
 .device-card__head {
   display: flex;
   flex-direction: column;

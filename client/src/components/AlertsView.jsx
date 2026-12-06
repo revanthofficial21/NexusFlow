@@ -16,7 +16,7 @@ export default function AlertsView() {
   const [ruleFilter, setRuleFilter] = useState("");
   const [rules, setRules] = useState([]);
 
-  const { alerts, connected, acknowledge } = useAlerts({
+  const { alerts, connected, acknowledge, error } = useAlerts({
     acknowledged: stateFilter || undefined,
     ruleId: ruleFilter || undefined,
   });
@@ -85,8 +85,16 @@ export default function AlertsView() {
           </select>
         </div>
 
+        {error && (
+          <p className="pipeline-error" role="alert">
+            Alerts unavailable: {error}
+          </p>
+        )}
+
         {alerts.length === 0 ? (
-          <p className="muted">No alerts match this filter.</p>
+          <p className="muted">
+            {error ? "Alert history is unavailable." : "No alerts match this filter."}
+          </p>
         ) : (
           <table className="device-table">
             <thead>

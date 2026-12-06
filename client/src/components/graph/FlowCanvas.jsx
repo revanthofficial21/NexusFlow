@@ -150,8 +150,8 @@ const initialNodes = [
     data: {
       label: "Turbine Sensor",
       value: "Temperature: 85°C",
-      // No default device: a new sensor used to bind silently to turbine-01, so a
-      // rule could watch the wrong device and look broken.
+      // No default device: binding silently to one id is how a rule ends up
+      // watching the wrong device.
       deviceId: "",
     },
   },

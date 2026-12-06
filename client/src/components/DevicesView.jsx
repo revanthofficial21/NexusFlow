@@ -21,7 +21,7 @@ const timeAgo = (timestamp) => {
  * (GET /api/devices) and are editable here. Renaming writes to the registry, never
  * to history.
  */
-export default function DevicesView({ onSelect }) {
+export default function DevicesView({ onSelect, selectedDeviceId }) {
   const [devices, setDevices] = useState([]);
   const [registry, setRegistry] = useState({});
   const [loading, setLoading] = useState(true);
@@ -179,6 +179,7 @@ export default function DevicesView({ onSelect }) {
                         <>
                           <button
                             className="link-button"
+                            aria-pressed={device._id === selectedDeviceId}
                             onClick={() => onSelect?.(device._id)}
                             title="Chart this device"
                           >
@@ -229,7 +230,11 @@ export default function DevicesView({ onSelect }) {
           <span className="muted">pick one to chart it</span>
         </div>
 
-        <DevicesPanel onSelect={onSelect} registry={registry} />
+        <DevicesPanel
+          onSelect={onSelect}
+          selectedDeviceId={selectedDeviceId}
+          registry={registry}
+        />
       </section>
     </div>
   );

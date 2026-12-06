@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 const BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
 const format = (value, digits = 1) =>
-  typeof value === "number" ? value.toFixed(digits) : "-";
+  Number.isFinite(value) ? value.toFixed(digits) : "--";
 
 const timeAgo = (timestamp) => {
   if (!timestamp) return "never";
@@ -20,7 +20,12 @@ const timeAgo = (timestamp) => {
  * Device rollup straight from GET /api/telemetry/stats - reading counts, average
  * and peak temperature, and when each device was last heard from.
  */
-export default function DevicesPanel({ onSelect, registry = {} }) {
+export default function DevicesPanel({
+  onSelect,
+  selectedDeviceId,
+  refreshKey = 0,
+  registry = {},
+}) {
   const [devices, setDevices] = useState([]);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -39,10 +44,23 @@ export default function DevicesPanel({ onSelect, registry = {} }) {
     let cancelled = false;
 
     fetch(`${BASE_URL}/api/telemetry/stats`)
-      .then((response) => (response.ok ? response.json() : null))
+      .then(async (response) => {
+        const body = await response.json();
+
+        if (!response.ok) {
+          throw new Error(body.message || `The API answered ${response.status}`);
+        }
+
+        if (!body.success) {
+          throw new Error(body.message || "Unable to load device statistics");
+        }
+
+        return body;
+      })
       .then((data) => {
         if (cancelled) return;
-        setDevices(data?.devices || []);
+        setDevices(Array.isArray(data.devices) ? data.devices : []);
+        setError(null);
         setLoading(false);
       })
       .catch((cause) => {
@@ -54,7 +72,7 @@ export default function DevicesPanel({ onSelect, registry = {} }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [refreshKey]);
 
   if (loading) return <p className="muted">Loading devices…</p>;
 
@@ -68,8 +86,10 @@ export default function DevicesPanel({ onSelect, registry = {} }) {
     <div className="device-grid">
       {devices.map((device) => (
         <button
+          type="button"
           key={device._id}
           className="device-card"
+          aria-pressed={device._id === selectedDeviceId}
           onClick={() => onSelect?.(device._id)}
         >
           <div className="device-card__head">
@@ -85,7 +105,8 @@ export default function DevicesPanel({ onSelect, registry = {} }) {
               <em>max</em> {format(device.maxTemperature)}°
             </span>
             <span>
-              <em>readings</em> {device.totalReadings}
+              <em>readings</em>{" "}
+              {Number.isFinite(device.totalReadings) ? device.totalReadings : 0}
             </span>
           </div>
 

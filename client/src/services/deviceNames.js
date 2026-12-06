@@ -2,7 +2,7 @@
  * How a device is shown once the registry exists.
  *
  * Telemetry only knows ids; the registry knows names. Every screen that lists a
- * device goes through here, so "Turbine A" and "turbine-01" never appear as two
+ * device goes through here, so a display name and its device id never appear as two
  * different devices depending on which page you are on.
  */
 
