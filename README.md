@@ -532,6 +532,8 @@ validator; `npm test` in `client/` covers them.
   and why the compiler builds a DAG
 - [`docs/GRAPH_FORMAT.md`](docs/GRAPH_FORMAT.md) - the canvas/server contract: node
   types, their parameters, and the rules both sides enforce
+- [`docs/DEMO.md`](docs/DEMO.md) - a runbook for showing the project: what to start,
+  what each screen proves, and the limits worth stating plainly
 
 ### See it running
 
