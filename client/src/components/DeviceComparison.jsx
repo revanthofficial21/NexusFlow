@@ -19,6 +19,7 @@ export default function DeviceComparison() {
   const [secondId, setSecondId] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [summary, setSummary] = useState(null);
 
   const [reloadToken, setReloadToken] = useState(0);
 
@@ -64,6 +65,43 @@ export default function DeviceComparison() {
       clearInterval(timer);
     };
   }, [reloadToken]);
+
+  useEffect(() => {
+    if (!firstId || !secondId || firstId === secondId) {
+      return undefined;
+    }
+
+    let cancelled = false;
+
+    const load = async () => {
+      try {
+        const response = await fetch(
+          `${API_BASE}/api/telemetry/compare?deviceIds=${encodeURIComponent(firstId)},${encodeURIComponent(secondId)}`
+        );
+
+        if (!response.ok) {
+          if (!cancelled) setSummary(null);
+          return;
+        }
+
+        const body = await response.json();
+
+        if (cancelled) return;
+
+        setSummary(
+          Object.fromEntries((body.data || []).map((entry) => [entry._id, entry]))
+        );
+      } catch {
+        if (!cancelled) setSummary(null);
+      }
+    };
+
+    load();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [firstId, secondId]);
 
   const first = devices.find((d) => d._id === firstId);
   const second = devices.find((d) => d._id === secondId);
@@ -170,6 +208,64 @@ export default function DeviceComparison() {
           </div>
         </>
       )}
+      {summary && first && second && (
+        <section className="comparison-metrics">
+          <article className="comparison-metric-card">
+            <div className="comparison-metric-title">
+              <h3>Stored range</h3>
+              <span>Everything kept for these two devices</span>
+            </div>
+
+            <table className="device-table">
+              <thead>
+                <tr>
+                  <th>Metric</th>
+                  <th>{deviceLabel(registry, first._id)}</th>
+                  <th>{deviceLabel(registry, second._id)}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Readings</td>
+                  <td>{summary[first._id]?.totalReadings ?? 0}</td>
+                  <td>{summary[second._id]?.totalReadings ?? 0}</td>
+                </tr>
+                {metrics.map((metric) => {
+                  const a = summary[first._id] || {};
+                  const b = summary[second._id] || {};
+                  const avg = (entry) => {
+                    const value = entry[`avg${metric.key[0].toUpperCase()}${metric.key.slice(1)}`];
+                    return value === null || value === undefined
+                      ? "--"
+                      : `${Number(value).toFixed(1)} ${metric.unit}`;
+                  };
+                  const range = (entry) => {
+                    const min = entry[`min${metric.key[0].toUpperCase()}${metric.key.slice(1)}`];
+                    const max = entry[`max${metric.key[0].toUpperCase()}${metric.key.slice(1)}`];
+
+                    if (min === null || min === undefined || max === null || max === undefined) {
+                      return "";
+                    }
+
+                    return `${Number(min).toFixed(1)} – ${Number(max).toFixed(1)}`;
+                  };
+
+                  return (
+                    <tr key={metric.key}>
+                      <td>
+                        {metric.label} <span className="muted">{range(a) && `(${range(a)})`}</span>
+                      </td>
+                      <td>{avg(a)}</td>
+                      <td>{avg(b)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </article>
+        </section>
+      )}
+
       <p className="comparison-updated">Data refreshes automatically every 10 seconds.</p>
     </section>
   );

@@ -83,7 +83,10 @@ alarming for a cold store. Fixed thresholds are what the rule engine already doe
 ## 6. Device health and comparison
 
 **Device health** lists every device with connectivity, latest readings and uptime,
-searchable. **Compare devices** puts two side by side with the difference per metric.
+searchable. **Compare devices** puts two side by side with the difference per metric,
+and underneath it the stored range for each - reading count, average and min–max for
+every metric. The top row is the latest reading; the table is everything kept, which is
+the difference between "what is it doing now" and "what has it been doing".
 
 ## 7. Prove the API is real (optional, 1 minute)
 
