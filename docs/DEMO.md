@@ -72,6 +72,9 @@ never touches history.
   because it is complete for what it reports.
 - **Anomalies**: readings beyond 2σ of that device's own baseline. Raise it to 3σ and
   watch the list shrink.
+- **Missing data**: stop the generator for a few minutes, or set the expectation to
+  1 minute while it runs, and the gaps table lists the silences - how long, and how
+  many readings should have arrived.
 - **Trends**: hourly or daily buckets, three metrics on one chart.
 
 **Say:** the z-score is per device and per field - 92 °C is normal for a turbine and

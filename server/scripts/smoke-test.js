@@ -284,6 +284,21 @@ async function main() {
       `got ${quality.body?.summary?.readings}`
     );
 
+    // Gaps: the readings are seconds apart, so a 5-minute expectation finds none -
+    // the assertion is that the endpoint answers and reports what it scanned.
+    const gaps = await call("GET", `/api/telemetry/gaps?deviceId=${deviceId}&expectedIntervalMinutes=5`);
+    check("GET /api/telemetry/gaps returns 200", gaps.status === 200, `got ${gaps.status}`);
+    check(
+      "gaps reports the interval it used",
+      gaps.body?.expectedIntervalMinutes === 5,
+      `got ${gaps.body?.expectedIntervalMinutes}`
+    );
+    check(
+      "gaps says whether the list was truncated",
+      typeof gaps.body?.truncated === "boolean",
+      `got ${JSON.stringify(gaps.body?.truncated)}`
+    );
+
     const anomalies = await call("GET", `/api/telemetry/anomalies?deviceId=${deviceId}`);
     check("GET /api/telemetry/anomalies returns 200", anomalies.status === 200, `got ${anomalies.status}`);
     check(

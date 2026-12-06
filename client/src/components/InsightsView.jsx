@@ -34,6 +34,8 @@ export default function InsightsView() {
   const [quality, setQuality] = useState(null);
   const [anomalies, setAnomalies] = useState(null);
   const [threshold, setThreshold] = useState(2);
+  const [gapInterval, setGapInterval] = useState(5);
+  const [gaps, setGaps] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -46,24 +48,27 @@ export default function InsightsView() {
 
     const load = async () => {
       try {
-        const [qualityRes, anomalyRes] = await Promise.all([
+        const [qualityRes, anomalyRes, gapRes] = await Promise.all([
           fetch(`${BASE_URL}/api/telemetry/quality`),
           fetch(`${BASE_URL}/api/telemetry/anomalies?threshold=${threshold}&limit=2000`),
+          fetch(`${BASE_URL}/api/telemetry/gaps?expectedIntervalMinutes=${gapInterval}`),
         ]);
 
         if (!qualityRes.ok || !anomalyRes.ok) {
           throw new Error(`the API answered ${qualityRes.status}/${anomalyRes.status}`);
         }
 
-        const [qualityBody, anomalyBody] = await Promise.all([
+        const [qualityBody, anomalyBody, gapBody] = await Promise.all([
           qualityRes.json(),
           anomalyRes.json(),
+          gapRes.ok ? gapRes.json() : null,
         ]);
 
         if (cancelled) return;
 
         setQuality(qualityBody);
         setAnomalies(anomalyBody);
+        setGaps(gapBody);
         setError("");
       } catch (cause) {
         if (!cancelled) setError(cause.message);
@@ -80,7 +85,7 @@ export default function InsightsView() {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [threshold]);
+  }, [threshold, gapInterval]);
 
   // Derived, not stored: whichever device the trend should show.
   const activeTrendDevice =
@@ -158,6 +163,11 @@ export default function InsightsView() {
               title: "Anomalies",
               value: anomalies?.count ?? 0,
               detail: `beyond ${threshold}σ of the device's own baseline`,
+            },
+            {
+              title: "Gaps",
+              value: gaps?.totalGaps ?? 0,
+              detail: `silences longer than ${gapInterval} min`,
             },
           ].map((card) => (
             <div className="dashboard-card" key={card.title}>
@@ -257,6 +267,60 @@ export default function InsightsView() {
                     {anomaly.baseline.mean} ± {anomaly.baseline.standardDeviation}
                   </td>
                   <td>{anomaly.zScore}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+
+      <section className="dashboard-section">
+        <div className="dashboard-section-heading">
+          <h2>Missing data</h2>
+          <span className="muted">
+            {gaps?.totalMissingReadings ?? 0} readings never arrived
+            {gaps?.truncated ? " (first 1000 gaps)" : ""}
+          </span>
+        </div>
+
+        <div className="alert-filters">
+          <span className="muted">Expected every</span>
+          {[1, 5, 15].map((minutes) => (
+            <button
+              key={minutes}
+              className={gapInterval === minutes ? "active" : ""}
+              onClick={() => setGapInterval(minutes)}
+            >
+              {minutes} min
+            </button>
+          ))}
+        </div>
+
+        {gaps === null ? (
+          <p className="muted">Scanning…</p>
+        ) : gaps.totalGaps === 0 ? (
+          <p className="muted">
+            Every device is reporting at least once every {gapInterval} minutes.
+          </p>
+        ) : (
+          <table className="device-table">
+            <thead>
+              <tr>
+                <th>Device</th>
+                <th>Silent from</th>
+                <th>Until</th>
+                <th>Minutes</th>
+                <th>Missing readings</th>
+              </tr>
+            </thead>
+            <tbody>
+              {gaps.gaps.slice(0, 25).map((gap) => (
+                <tr key={`${gap.deviceId}-${gap.previousTimestamp}`}>
+                  <td>{deviceLabel(registry, gap.deviceId)}</td>
+                  <td>{when(gap.previousTimestamp)}</td>
+                  <td>{when(gap.nextTimestamp)}</td>
+                  <td>{Math.round(gap.gapMinutes)}</td>
+                  <td>{gap.missingReadings}</td>
                 </tr>
               ))}
             </tbody>
