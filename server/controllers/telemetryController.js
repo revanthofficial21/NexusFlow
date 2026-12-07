@@ -1,5 +1,51 @@
 
 const mongoose = require("mongoose");
+const { BSON } = require("mongodb");
+const { EJSON } = BSON;
+
+function decodeHistoryCursor(cursor, deviceId) {
+  if (
+    typeof cursor !== "string" ||
+    cursor.length > 2048 ||
+    !/^[A-Za-z0-9_-]+$/.test(cursor)
+  ) {
+    return null;
+  }
+
+  try {
+    const serialized = JSON.parse(
+      Buffer.from(cursor, "base64url").toString("utf8")
+    );
+    const payload = EJSON.deserialize(serialized, { relaxed: false });
+
+    if (
+      !payload ||
+      Number(payload.version) !== 1 ||
+      !(payload.timestamp instanceof Date) ||
+      Number.isNaN(payload.timestamp.getTime()) ||
+      payload.id === undefined ||
+      (payload.deviceId !== null && typeof payload.deviceId !== "string") ||
+      payload.deviceId !== deviceId
+    ) {
+      return null;
+    }
+
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+function encodeHistoryCursor(record, deviceId) {
+  const serialized = EJSON.serialize({
+    version: 1,
+    timestamp: record.timestamp,
+    id: record._id,
+    deviceId
+  }, { relaxed: false });
+
+  return Buffer.from(JSON.stringify(serialized)).toString("base64url");
+}
 
 // 1. Receive and store sensor telemetry
 async function receiveTelemetry(req, res) {
@@ -257,16 +303,93 @@ async function bulkReceiveTelemetry(req, res) {
 async function getTelemetryHistory(req, res) {
   try {
     const db = mongoose.connection.db;
+    const pagination = req.query.pagination === undefined
+      ? "offset"
+      : req.query.pagination;
+
+    if (pagination !== "offset" && pagination !== "cursor") {
+      return res.status(400).json({
+        success: false,
+        message: "pagination must be offset or cursor"
+      });
+    }
+
+    const collection = db.collection("telemetry");
+
+    if (pagination === "cursor") {
+      const limit = req.query.limit === undefined ? 10 : Number(req.query.limit);
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+        return res.status(400).json({
+          success: false,
+          message: "limit must be an integer between 1 and 100"
+        });
+      }
+
+      let deviceId = null;
+      if (req.query.deviceId !== undefined) {
+        if (typeof req.query.deviceId !== "string" || !req.query.deviceId.trim()) {
+          return res.status(400).json({
+            success: false,
+            message: "deviceId must be a non-empty string"
+          });
+        }
+        deviceId = req.query.deviceId.trim();
+      }
+
+      let cursorPayload = null;
+      if (req.query.cursor !== undefined) {
+        cursorPayload = decodeHistoryCursor(req.query.cursor, deviceId);
+        if (!cursorPayload) {
+          return res.status(400).json({
+            success: false,
+            message: "cursor is invalid or does not match the requested device"
+          });
+        }
+      }
+
+      const filter = {};
+      if (deviceId !== null) {
+        filter["metadata.deviceId"] = deviceId;
+      }
+      if (cursorPayload) {
+        filter.$or = [
+          { timestamp: { $lt: cursorPayload.timestamp } },
+          {
+            timestamp: cursorPayload.timestamp,
+            _id: { $lt: cursorPayload.id }
+          }
+        ];
+      }
+
+      const records = await collection
+        .find(filter)
+        .sort({ timestamp: -1, _id: -1 })
+        .limit(limit + 1)
+        .toArray();
+      const hasMore = records.length > limit;
+      const data = hasMore ? records.slice(0, limit) : records;
+      const lastRecord = data[data.length - 1];
+
+      return res.status(200).json({
+        success: true,
+        pagination: {
+          mode: "cursor",
+          limit,
+          hasMore,
+          nextCursor: hasMore ? encodeHistoryCursor(lastRecord, deviceId) : null
+        },
+        data
+      });
+    }
+
     const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 10, 1), 100);
     const skip = (page - 1) * limit;
-
     const filter = {};
     if (req.query.deviceId) {
       filter["metadata.deviceId"] = req.query.deviceId;
     }
 
-    const collection = db.collection("telemetry");
     const [records, totalRecords] = await Promise.all([
       collection.find(filter).sort({ timestamp: -1 }).skip(skip).limit(limit).toArray(),
       collection.countDocuments(filter),

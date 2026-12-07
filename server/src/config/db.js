@@ -44,6 +44,11 @@ const connectDB = async () => {
     } else {
       console.log("Telemetry 90-day retention already enabled!");
     }
+
+    await db.collection("telemetry").createIndex(
+      { "metadata.deviceId": 1, timestamp: -1 },
+      { name: "telemetry_device_timestamp_desc" }
+    );
   } catch (error) {
     console.error("MongoDB connection failed:", error.message);
     process.exit(1);
