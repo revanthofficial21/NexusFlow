@@ -88,6 +88,10 @@ alarming for a cold store. Fixed thresholds are what the rule engine already doe
 
 ## 6. Device health and comparison
 
+**Dashboard** is the same device over time: pick 1 hour, 6 hours, 24 hours or a week,
+and toggle which metrics the chart shows. The cards above it are the latest reading;
+the chart is the window you asked for.
+
 **Device health** lists every device with connectivity, latest readings and uptime,
 searchable. **Compare devices** puts two side by side with the difference per metric,
 and underneath it the stored range for each - reading count, average and min–max for

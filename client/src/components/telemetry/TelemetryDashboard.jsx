@@ -1,11 +1,28 @@
 
 import { useEffect, useState } from "react";
+import {
+  CartesianGrid,
+  Legend,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import "./TelemetryDashboard.css";
 
 const API_BASE =
   import.meta.env.VITE_API_URL || "http://localhost:5000";
+const RANGE_HOURS = { "1h": 1, "6h": 6, "24h": 24, "7d": 168 };
 
 function TelemetryDashboard({ deviceId = "" }) {
+  const [range, setRange] = useState("1h");
+  const [enabledMetrics, setEnabledMetrics] = useState({
+    temperature: true,
+    humidity: true,
+    pressure: true,
+  });
   const [snapshot, setSnapshot] = useState({
     deviceId: null,
     record: null,
@@ -23,8 +40,9 @@ function TelemetryDashboard({ deviceId = "" }) {
 
     const fetchTelemetry = async () => {
       try {
+        const startDate = new Date(Date.now() - RANGE_HOURS[range] * 60 * 60 * 1000).toISOString();
         const response = await fetch(
-          `${API_BASE}/api/telemetry/latest?deviceId=${encodeURIComponent(deviceId)}&limit=100`
+          `${API_BASE}/api/telemetry/latest?deviceId=${encodeURIComponent(deviceId)}&limit=500&startDate=${encodeURIComponent(startDate)}`
         );
 
         if (!response.ok) {
@@ -53,8 +71,24 @@ function TelemetryDashboard({ deviceId = "" }) {
           deviceId,
           record: latest ? { ...latest, online } : null,
           history: records
-            .map((item) => item.readings?.temperature)
-            .filter((value) => Number.isFinite(value)),
+            .map((item) => {
+              const timestamp = new Date(item.timestamp).getTime();
+              if (!Number.isFinite(timestamp)) return null;
+              return {
+                timestamp,
+                time: new Date(timestamp).toLocaleString([], {
+                  month: "short",
+                  day: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                }),
+                temperature: Number.isFinite(item.readings?.temperature) ? item.readings.temperature : null,
+                humidity: Number.isFinite(item.readings?.humidity) ? item.readings.humidity : null,
+                pressure: Number.isFinite(item.readings?.pressure) ? item.readings.pressure : null,
+              };
+            })
+            .filter(Boolean)
+            .reverse(),
           lastUpdated: new Date(),
         });
         setRequestState({ deviceId, loading: false, error: "" });
@@ -78,7 +112,7 @@ function TelemetryDashboard({ deviceId = "" }) {
       clearInterval(interval);
     };
     // Re-fetch when the selected device changes, not just on mount.
-  }, [deviceId]);
+  }, [deviceId, range]);
 
   const currentSnapshot = snapshot.deviceId === deviceId ? snapshot : null;
   const record = currentSnapshot?.record || null;
@@ -107,6 +141,7 @@ function TelemetryDashboard({ deviceId = "" }) {
       unit: "°C",
       icon: "🌡️",
       color: "#f97316",
+      key: "temperature",
     },
     {
       name: "Humidity",
@@ -114,6 +149,7 @@ function TelemetryDashboard({ deviceId = "" }) {
       unit: "%",
       icon: "💧",
       color: "#38bdf8",
+      key: "humidity",
     },
     {
       name: "Pressure",
@@ -121,9 +157,17 @@ function TelemetryDashboard({ deviceId = "" }) {
       unit: "kPa",
       icon: "⚙️",
       color: "#a78bfa",
+      key: "pressure",
     },
   ];
 
+  const enabledCount = Object.values(enabledMetrics).filter(Boolean).length;
+  const toggleMetric = (key) => {
+    setEnabledMetrics((previous) => {
+      if (previous[key] && enabledCount === 1) return previous;
+      return { ...previous, [key]: !previous[key] };
+    });
+  };
   return (
     <div className="telemetry-dashboard">
       <div className="telemetry-heading">
@@ -131,7 +175,21 @@ function TelemetryDashboard({ deviceId = "" }) {
           <h1>Live Telemetry</h1>
           <p>Monitor your IoT sensor readings in real time.</p>
         </div>
-        <span className="live-indicator">● LIVE</span>
+        <div className="telemetry-heading-actions">
+          <div className="telemetry-range" aria-label="Telemetry time range">
+            {[["1h", "1 hour"], ["6h", "6 hours"], ["24h", "24 hours"], ["7d", "7 days"]].map(([value, label]) => (
+              <button
+                type="button"
+                key={value}
+                className={range === value ? "active" : ""}
+                onClick={() => setRange(value)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <span className={deviceOnline ? "live-indicator" : "live-indicator offline"}>{deviceOnline ? "● LIVE" : "● OFFLINE"}</span>
+        </div>
       </div>
 
       {loading && <p>Loading sensor readings...</p>}
@@ -144,7 +202,14 @@ function TelemetryDashboard({ deviceId = "" }) {
 
       <div className="telemetry-cards">
         {readings.map((item) => (
-          <div className="telemetry-card" key={item.name}>
+          <button
+            type="button"
+            className={`telemetry-card ${enabledMetrics[item.key] ? "enabled" : ""}`}
+            key={item.name}
+            onClick={() => toggleMetric(item.key)}
+            aria-pressed={enabledMetrics[item.key]}
+            title={`Toggle ${item.name} chart`}
+          >
             <span className="telemetry-icon">{item.icon}</span>
             <p>{item.name}</p>
             <h2 style={{ color: item.color }}>
@@ -155,7 +220,7 @@ function TelemetryDashboard({ deviceId = "" }) {
                 ? "No sensor data available"
                 : "MongoDB sensor reading"}
             </span>
-          </div>
+          </button>
         ))}
       </div>
 
@@ -163,7 +228,7 @@ function TelemetryDashboard({ deviceId = "" }) {
         <div className="telemetry-chart-heading">
           <div>
             <h2>Sensor Activity</h2>
-            <p>Recent temperature readings</p>
+            <p>Temperature, humidity and pressure trends</p>
           </div>
           <span>
             Last updated:{" "}
@@ -171,24 +236,37 @@ function TelemetryDashboard({ deviceId = "" }) {
           </span>
         </div>
 
-        <div className="telemetry-bars">
-          {history.length > 0 ? (
-            history.map((value, index) => (
-              <div className="telemetry-bar-column" key={index}>
-                <span>{value}</span>
-                <div
-                  className="telemetry-bar"
-                  style={{
-                    height: `${Math.max(5, Math.min(value, 100))}%`,
+        {history.length > 0 ? (
+          <div className="telemetry-chart">
+            <ResponsiveContainer width="100%" height={260}>
+              <LineChart data={history}>
+                <CartesianGrid stroke="rgba(148,163,184,0.15)" />
+                <XAxis dataKey="time" tick={{ fontSize: 11, fill: "#94a3b8" }} minTickGap={35} />
+                <YAxis tick={{ fontSize: 11, fill: "#94a3b8" }} width={46} />
+                <Tooltip
+                  contentStyle={{
+                    background: "#111a2b",
+                    border: "1px solid rgba(148,163,184,0.3)",
+                    borderRadius: 8,
+                    fontSize: 12,
                   }}
                 />
-                <small>{index + 1}</small>
-              </div>
-            ))
-          ) : (
-            <p>No temperature history available.</p>
-          )}
-        </div>
+                <Legend />
+                {enabledMetrics.temperature && (
+                  <Line type="monotone" dataKey="temperature" name="Temperature (°C)" stroke="#f97316" strokeWidth={2} dot={false} isAnimationActive={false} connectNulls />
+                )}
+                {enabledMetrics.humidity && (
+                  <Line type="monotone" dataKey="humidity" name="Humidity (%)" stroke="#38bdf8" strokeWidth={2} dot={false} isAnimationActive={false} connectNulls />
+                )}
+                {enabledMetrics.pressure && (
+                  <Line type="monotone" dataKey="pressure" name="Pressure (kPa)" stroke="#a78bfa" strokeWidth={2} dot={false} isAnimationActive={false} connectNulls />
+                )}
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        ) : (
+          <p className="telemetry-empty">No telemetry history is available for this range.</p>
+        )}
       </div>
 
       <div className="telemetry-device-card">

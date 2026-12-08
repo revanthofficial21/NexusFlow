@@ -20,6 +20,35 @@
   margin-bottom: 28px;
 }
 
+.telemetry-heading-actions,
+.telemetry-range {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.telemetry-range button {
+  border: 1px solid #334155;
+  background: #111827;
+  color: #94a3b8;
+  border-radius: 999px;
+  padding: 7px 10px;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.telemetry-range button.active {
+  border-color: #38bdf8;
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.08);
+}
+
+.live-indicator.offline {
+  color: #f87171;
+  background: rgba(248, 113, 113, 0.1);
+  border-color: rgba(248, 113, 113, 0.25);
+}
+
 .telemetry-heading h1 {
   font-size: 28px;
   margin: 0 0 8px;
@@ -70,6 +99,21 @@
   padding: 22px;
 }
 
+.telemetry-card {
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s, opacity 0.15s;
+}
+
+.telemetry-card:not(.enabled) {
+  opacity: 0.48;
+}
+
+.telemetry-card.enabled {
+  border-color: #475569;
+}
+
 .telemetry-icon {
   font-size: 25px;
 }
@@ -96,6 +140,11 @@
 
 .telemetry-chart-card {
   margin-bottom: 22px;
+}
+
+.telemetry-chart {
+  height: 260px;
+  width: 100%;
 }
 
 .telemetry-chart-heading {
@@ -164,6 +213,17 @@
 @media (max-width: 700px) {
   .telemetry-dashboard {
     padding: 16px;
+  }
+
+  .telemetry-heading-actions {
+    width: 100%;
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .telemetry-range {
+    width: 100%;
+    overflow-x: auto;
   }
 
   .telemetry-cards {
