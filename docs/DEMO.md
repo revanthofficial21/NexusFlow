@@ -55,6 +55,8 @@ Spikes above 85 °C produce alerts. The sidebar shows the newest; the Alerts vie
 All / Unacknowledged / Acknowledged and a per-rule filter, and each row can be
 acknowledged.
 
+Alerts can also be filtered by severity and searched by rule, message, device or value.
+
 **Say:** one alert per rule per 30 seconds by default (`ALERT_COOLDOWN_MS`); the rest
 are counted as suppressed rather than lost, and the count is on the pipeline bar.
 
@@ -63,6 +65,9 @@ are counted as suppressed rather than lost, and the count is on the pipeline bar
 Online/offline, reading counts, last seen, and the registry: rename `turbine-01` to
 something a human reads, and the name appears everywhere - the chart picker, the cards,
 the comparison view.
+
+The table is searchable, filterable by online state, sortable, and carries each device's
+uptime; selecting a row opens a details panel.
 
 **Say:** telemetry carries only an id; the registry is where a name lives, and renaming
 never touches history.

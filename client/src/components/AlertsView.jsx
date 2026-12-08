@@ -14,6 +14,8 @@ const when = (timestamp) =>
 export default function AlertsView() {
   const [stateFilter, setStateFilter] = useState("");
   const [ruleFilter, setRuleFilter] = useState("");
+  const [severityFilter, setSeverityFilter] = useState("");
+  const [search, setSearch] = useState("");
   const [rules, setRules] = useState([]);
 
   const { alerts, connected, acknowledge, error } = useAlerts({
@@ -39,6 +41,22 @@ export default function AlertsView() {
       cancelled = true;
     };
   }, []);
+
+  const visibleAlerts = alerts.filter((alert) => {
+    const matchesSeverity =
+      !severityFilter || String(alert.level || "warn").toLowerCase() === severityFilter;
+    const searchable = [
+      alert.ruleName,
+      alert.message,
+      alert.deviceId,
+      alert.channel,
+      alert.value,
+    ]
+      .filter((value) => value !== undefined && value !== null)
+      .join(" ")
+      .toLowerCase();
+    return matchesSeverity && searchable.includes(search.trim().toLowerCase());
+  });
 
   return (
     <div className="dashboard-page">
@@ -83,6 +101,24 @@ export default function AlertsView() {
               </option>
             ))}
           </select>
+          <select
+            className="rule-filter"
+            value={severityFilter}
+            onChange={(event) => setSeverityFilter(event.target.value)}
+            aria-label="filter by severity"
+          >
+            <option value="">Every severity</option>
+            <option value="critical">Critical</option>
+            <option value="warn">Warning</option>
+            <option value="info">Info</option>
+          </select>
+          <input
+            className="device-search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search alerts"
+            aria-label="Search alerts"
+          />
         </div>
 
         {error && (
@@ -91,9 +127,9 @@ export default function AlertsView() {
           </p>
         )}
 
-        {alerts.length === 0 ? (
+        {visibleAlerts.length === 0 ? (
           <p className="muted">
-            {error ? "Alert history is unavailable." : "No alerts match this filter."}
+            {error ? "Alert history is unavailable." : "No alerts match the current filters."}
           </p>
         ) : (
           <table className="device-table">
@@ -104,17 +140,23 @@ export default function AlertsView() {
                 <th>Message</th>
                 <th>Channel</th>
                 <th>Value</th>
+                <th>Severity</th>
                 <th />
               </tr>
             </thead>
             <tbody>
-              {alerts.map((alert) => (
+              {visibleAlerts.map((alert) => (
                 <tr key={alert._id || `${alert.ruleId}-${alert.at}`}>
                   <td>{when(alert.at)}</td>
                   <td>{alert.ruleName || "-"}</td>
                   <td>{alert.message}</td>
                   <td>{alert.channel || "socket"}</td>
                   <td>{alert.value ?? "-"}</td>
+                  <td>
+                    <span className={`severity-badge ${String(alert.level || "warn").toLowerCase()}`}>
+                      {alert.level || "warn"}
+                    </span>
+                  </td>
                   <td>
                     {alert.acknowledged ? (
                       <span className="muted">acknowledged</span>
