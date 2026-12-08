@@ -25,6 +25,10 @@ const BATCH_SIZE = Math.max(Number(process.env.BATCH) || Math.ceil(RATE / 2), 1)
 
 const started = Date.now();
 let sent = 0;
+let consecutiveFailures = 0;
+// Five failures in a row is not a blip: the API is down or the key is wrong. Printing
+// forever looked like the generator working while nothing was being stored.
+const MAX_CONSECUTIVE_FAILURES = 5;
 let phase = 0;
 let failures = 0;
 
@@ -63,26 +67,41 @@ async function flush() {
     if (!response.ok) {
       const text = await response.text();
       failures += 1;
+      consecutiveFailures += 1;
       console.error(`batch rejected (${response.status}): ${text.slice(0, 120)}`);
+      giveUpIfHopeless();
       return;
     }
 
+    consecutiveFailures = 0;
     sent += points.length;
     process.stdout.write(
       `\r${DEVICE}: ${sent} readings sent, last ${points.at(-1).temperature}°C   `
     );
   } catch (error) {
     failures += 1;
+    consecutiveFailures += 1;
     console.error(`\nbatch failed: ${error.message} - is the server running at ${BASE_URL}?`);
+    giveUpIfHopeless();
   }
+}
+
+function giveUpIfHopeless() {
+  if (consecutiveFailures < MAX_CONSECUTIVE_FAILURES) return;
+
+  console.error(
+    `\nGiving up after ${MAX_CONSECUTIVE_FAILURES} failed batches in a row. ` +
+      `Check that the server is running at ${BASE_URL}` +
+      (API_KEY ? " and that INGEST_API_KEY matches it." : ".")
+  );
+
+  stop();
 }
 
 console.log(
   `Generating ${RATE}/sec for ${DEVICE} to ${BASE_URL} ` +
     `(batches of ${BATCH_SIZE}${DURATION ? `, ${DURATION}s` : ", until Ctrl+C"})`
 );
-
-const timer = setInterval(flush, Math.round(1000 / Math.max(RATE / BATCH_SIZE, 1)));
 
 const stop = () => {
   clearInterval(timer);
@@ -91,6 +110,8 @@ const stop = () => {
   console.log(`\nStopped after ${seconds}s: ${sent} readings sent, ${failures} failed batch(es).`);
   process.exit(failures > 0 && sent === 0 ? 1 : 0);
 };
+
+const timer = setInterval(flush, Math.round(1000 / Math.max(RATE / BATCH_SIZE, 1)));
 
 process.on("SIGINT", stop);
 

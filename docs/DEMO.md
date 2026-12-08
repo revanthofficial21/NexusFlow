@@ -31,7 +31,8 @@ npm run gen      # readings at 5/sec, ~2% chance of a spike
 ```
 
 `seed` builds sensor → moving average (3) → threshold (>85 °C) → SMS, and it starts
-running. `gen` posts readings as a real sensor would.
+running. `gen` posts readings as a real sensor would. If the server is not up, `gen`
+stops after five failed batches and says so, rather than printing forever.
 
 **Say:** the generator is a stand-in for hardware - the ingest API is the real
 interface, and any device that POSTs the same shape works.
