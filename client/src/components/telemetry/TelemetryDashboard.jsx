@@ -12,13 +12,16 @@ import {
 } from "recharts";
 import "./TelemetryDashboard.css";
 import { DEFAULT_DEVICE_ID } from "../../services/deviceNames";
+import {
+  filterTelemetryRecords,
+  getLatestTelemetryRecord,
+  normalizeTelemetryRecords,
+} from "../../services/telemetryUtils";
 
 const API_BASE =
   import.meta.env.VITE_API_URL || "http://localhost:5000";
-const RANGE_HOURS = { "1h": 1, "6h": 6, "24h": 24, "7d": 168 };
-
 function TelemetryDashboard({ deviceId = DEFAULT_DEVICE_ID }) {
-  const [range, setRange] = useState("1h");
+  const [range, setRange] = useState("all");
   const [enabledMetrics, setEnabledMetrics] = useState({
     temperature: true,
     humidity: true,
@@ -26,8 +29,8 @@ function TelemetryDashboard({ deviceId = DEFAULT_DEVICE_ID }) {
   });
   const [snapshot, setSnapshot] = useState({
     deviceId: null,
-    record: null,
-    history: [],
+    records: [],
+    status: null,
     lastUpdated: null,
   });
   const [requestState, setRequestState] = useState({
@@ -41,16 +44,18 @@ function TelemetryDashboard({ deviceId = DEFAULT_DEVICE_ID }) {
 
     const fetchTelemetry = async () => {
       try {
-        const startDate = new Date(Date.now() - RANGE_HOURS[range] * 60 * 60 * 1000).toISOString();
-        const response = await fetch(
-          `${API_BASE}/api/telemetry/latest?deviceId=${encodeURIComponent(deviceId)}&limit=500&startDate=${encodeURIComponent(startDate)}`
-        );
+        const [telemetryResponse, statusResponse] = await Promise.all([
+          fetch(
+            `${API_BASE}/api/telemetry/latest?deviceId=${encodeURIComponent(deviceId)}&limit=500`
+          ),
+          fetch(`${API_BASE}/api/telemetry/device-status`),
+        ]);
 
-        if (!response.ok) {
-          throw new Error(`Unable to fetch telemetry (${response.status})`);
+        if (!telemetryResponse.ok) {
+          throw new Error(`Unable to fetch telemetry (${telemetryResponse.status})`);
         }
 
-        const data = await response.json();
+        const data = await telemetryResponse.json();
 
         if (!data.success) {
           throw new Error(data.message || "Telemetry request failed");
@@ -58,38 +63,20 @@ function TelemetryDashboard({ deviceId = DEFAULT_DEVICE_ID }) {
 
         if (!active) return;
 
-        const records = (Array.isArray(data.records) ? data.records : [])
-          .slice()
-          .reverse();
-        const latest = records[records.length - 1] || null;
+        const records = normalizeTelemetryRecords(data.records);
+        let status = null;
 
-        const online = Boolean(
-          latest?.timestamp &&
-            Date.now() - new Date(latest.timestamp).getTime() <= 60000
-        );
+        if (statusResponse.ok) {
+          const statusData = await statusResponse.json();
+          status = (statusData.devices || []).find(
+            (device) => device._id === deviceId
+          ) || null;
+        }
 
         setSnapshot({
           deviceId,
-          record: latest ? { ...latest, online } : null,
-          history: records
-            .map((item) => {
-              const timestamp = new Date(item.timestamp).getTime();
-              if (!Number.isFinite(timestamp)) return null;
-              return {
-                timestamp,
-                time: new Date(timestamp).toLocaleString([], {
-                  month: "short",
-                  day: "numeric",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                }),
-                temperature: Number.isFinite(item.readings?.temperature) ? item.readings.temperature : null,
-                humidity: Number.isFinite(item.readings?.humidity) ? item.readings.humidity : null,
-                pressure: Number.isFinite(item.readings?.pressure) ? item.readings.pressure : null,
-              };
-            })
-            .filter(Boolean)
-            .reverse(),
+          records,
+          status,
           lastUpdated: new Date(),
         });
         setRequestState({ deviceId, loading: false, error: "" });
@@ -112,12 +99,25 @@ function TelemetryDashboard({ deviceId = DEFAULT_DEVICE_ID }) {
       active = false;
       clearInterval(interval);
     };
-    // Re-fetch when the selected device changes, not just on mount.
-  }, [deviceId, range]);
+  }, [deviceId]);
 
   const currentSnapshot = snapshot.deviceId === deviceId ? snapshot : null;
-  const record = currentSnapshot?.record || null;
-  const history = currentSnapshot?.history || [];
+  const records = currentSnapshot?.records || [];
+  const filteredRecords = filterTelemetryRecords(records, range);
+  const record = getLatestTelemetryRecord(filteredRecords);
+  const history = filteredRecords
+    .map((item) => ({
+      timestamp: item.timestamp,
+      time: new Date(item.timestamp).toLocaleString([], {
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+      temperature: Number.isFinite(item.readings?.temperature) ? item.readings.temperature : null,
+      humidity: Number.isFinite(item.readings?.humidity) ? item.readings.humidity : null,
+      pressure: Number.isFinite(item.readings?.pressure) ? item.readings.pressure : null,
+    }));
   const lastUpdated = currentSnapshot?.lastUpdated || null;
   const loading =
     requestState.deviceId !== deviceId ? true : requestState.loading;
@@ -131,9 +131,8 @@ function TelemetryDashboard({ deviceId = DEFAULT_DEVICE_ID }) {
   const pressure = Number.isFinite(record?.readings?.pressure)
     ? record.readings.pressure
     : null;
-  // Computed when the data arrives, not during render: Date.now() in render makes
-  // the component impure and the linter rejects it.
-  const deviceOnline = Boolean(record?.online);
+  const deviceOnline = currentSnapshot?.status?.status === "online";
+  const statusLastSeen = currentSnapshot?.status?.lastSeen || null;
 
   const readings = [
     {
@@ -178,7 +177,7 @@ function TelemetryDashboard({ deviceId = DEFAULT_DEVICE_ID }) {
         </div>
         <div className="telemetry-heading-actions">
           <div className="telemetry-range" aria-label="Telemetry time range">
-            {[["1h", "1 hour"], ["6h", "6 hours"], ["24h", "24 hours"], ["7d", "7 days"]].map(([value, label]) => (
+            {[["all", "All"], ["1h", "1 hour"], ["6h", "6 hours"], ["24h", "24 hours"], ["7d", "7 days"]].map(([value, label]) => (
               <button
                 type="button"
                 key={value}
@@ -197,7 +196,7 @@ function TelemetryDashboard({ deviceId = DEFAULT_DEVICE_ID }) {
       {error && <p className="telemetry-error">{error}</p>}
       {!loading && !error && !record && (
         <p className="telemetry-empty" role="status">
-          No telemetry is available for {deviceId} yet.
+          No telemetry is available for {deviceId} in the selected range.
         </p>
       )}
 
@@ -277,8 +276,13 @@ function TelemetryDashboard({ deviceId = DEFAULT_DEVICE_ID }) {
             <strong>{deviceId}</strong>
             <p>Selected device</p>
             <p>
-              {record?.metadata?.location || "Waiting for sensor data"}
+              {currentSnapshot?.status?.location ||
+                record?.metadata?.location ||
+                "Waiting for sensor data"}
             </p>
+            {statusLastSeen && (
+              <p>Last seen: {new Date(statusLastSeen).toLocaleString()}</p>
+            )}
           </div>
           <span className={deviceOnline ? "device-online" : "device-offline"}>
   {deviceOnline ? "● Online" : "● Offline"}

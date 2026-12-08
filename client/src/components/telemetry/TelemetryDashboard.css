@@ -49,6 +49,17 @@
   border-color: rgba(248, 113, 113, 0.25);
 }
 
+.device-offline {
+  color: #f87171;
+  background: rgba(248, 113, 113, 0.12);
+  border: 1px solid rgba(248, 113, 113, 0.25);
+  padding: 8px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .telemetry-heading h1 {
   font-size: 28px;
   margin: 0 0 8px;
