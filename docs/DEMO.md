@@ -94,8 +94,9 @@ the chart is the window you asked for.
 
 **Device health** lists every device with connectivity, latest readings and uptime,
 searchable. **Compare devices** puts two side by side with the difference per metric,
-and underneath it the stored range for each - reading count, average and min–max for
-every metric. The top row is the latest reading; the table is everything kept, which is
+underneath it the stored range for each - reading count, average and min–max for every
+metric - and a chart with both devices on one axis, for whichever metric and window you
+pick. The top row is the latest reading; the table is everything kept, which is
 the difference between "what is it doing now" and "what has it been doing".
 
 ## 7. Prove the API is real (optional, 1 minute)

@@ -1,6 +1,17 @@
 import { useEffect, useState } from "react";
 import { RefreshCw, GitCompareArrows, TrendingUp } from "lucide-react";
+import {
+  CartesianGrid,
+  Legend,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { useDevices } from "../hooks/useDevices";
+import { mergeSeries, normalizeHistoryRecords, withinHours } from "../services/comparisonUtils";
 import { deviceLabel } from "../services/deviceNames";
 import "./DeviceComparison.css";
 
@@ -20,6 +31,9 @@ export default function DeviceComparison() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [summary, setSummary] = useState(null);
+  const [chartMetric, setChartMetric] = useState("temperature");
+  const [chartRange, setChartRange] = useState(1);
+  const [history, setHistory] = useState({ firstId: null, secondId: null, series: [] });
 
   const [reloadToken, setReloadToken] = useState(0);
 
@@ -103,8 +117,61 @@ export default function DeviceComparison() {
     };
   }, [firstId, secondId]);
 
+  useEffect(() => {
+    if (!firstId || !secondId || firstId === secondId) return undefined;
+
+    let cancelled = false;
+
+    const load = async () => {
+      try {
+        const [firstRes, secondRes] = await Promise.all([
+          fetch(`${API_BASE}/api/telemetry/latest?deviceId=${encodeURIComponent(firstId)}&limit=500`),
+          fetch(`${API_BASE}/api/telemetry/latest?deviceId=${encodeURIComponent(secondId)}&limit=500`),
+        ]);
+
+        if (!firstRes.ok || !secondRes.ok) {
+          if (!cancelled) setHistory({ firstId, secondId, series: [] });
+          return;
+        }
+
+        const [firstBody, secondBody] = await Promise.all([firstRes.json(), secondRes.json()]);
+
+        if (cancelled) return;
+
+        const left = normalizeHistoryRecords(firstBody.records);
+        const right = normalizeHistoryRecords(secondBody.records);
+
+        setHistory({
+          firstId,
+          secondId,
+          series: {
+            left: withinHours(left, chartRange),
+            right: withinHours(right, chartRange),
+          },
+        });
+      } catch {
+        if (!cancelled) setHistory({ firstId, secondId, series: [] });
+      }
+    };
+
+    load();
+
+    const timer = setInterval(load, 15000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [firstId, secondId, chartRange]);
+
   const first = devices.find((d) => d._id === firstId);
   const second = devices.find((d) => d._id === secondId);
+
+  // Only chart data that belongs to the two devices currently selected.
+  const chartData =
+    history.firstId === firstId && history.secondId === secondId && history.series.left
+      ? mergeSeries(history.series.left, history.series.right, chartMetric)
+      : [];
 
   const getValue = (device, key) => {
     const value = device?.latestReadings?.[key];
@@ -262,6 +329,84 @@ export default function DeviceComparison() {
                 })}
               </tbody>
             </table>
+          </article>
+        </section>
+      )}
+
+      {first && second && firstId !== secondId && (
+        <section className="comparison-metrics">
+          <article className="comparison-metric-card">
+            <div className="comparison-metric-title">
+              <h3>Over time</h3>
+              <span>Both devices on one axis</span>
+            </div>
+
+            <div className="alert-filters">
+              {metrics.map((metric) => (
+                <button
+                  key={metric.key}
+                  className={chartMetric === metric.key ? "active" : ""}
+                  onClick={() => setChartMetric(metric.key)}
+                >
+                  {metric.label}
+                </button>
+              ))}
+
+              <select
+                className="rule-filter"
+                value={chartRange}
+                onChange={(event) => setChartRange(Number(event.target.value))}
+                aria-label="chart window"
+              >
+                <option value={1}>Last hour</option>
+                <option value={6}>Last 6 hours</option>
+                <option value={24}>Last 24 hours</option>
+                <option value={0}>Everything kept</option>
+              </select>
+            </div>
+
+            {chartData.length === 0 ? (
+              <p className="muted">
+                No readings for these two devices in this window yet.
+              </p>
+            ) : (
+              <div style={{ height: 260 }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={chartData}>
+                    <CartesianGrid stroke="rgba(148,163,184,0.15)" />
+                    <XAxis dataKey="time" tick={{ fontSize: 11, fill: "#94a3b8" }} minTickGap={40} />
+                    <YAxis tick={{ fontSize: 11, fill: "#94a3b8" }} width={44} domain={["auto", "auto"]} />
+                    <Tooltip
+                      contentStyle={{
+                        background: "#0f172a",
+                        border: "1px solid #27334c",
+                        borderRadius: 8,
+                        fontSize: 12,
+                      }}
+                    />
+                    <Legend wrapperStyle={{ fontSize: 12 }} />
+                    <Line
+                      type="monotone"
+                      dataKey="first"
+                      name={deviceLabel(registry, first._id)}
+                      stroke="#38bdf8"
+                      dot={false}
+                      connectNulls
+                      isAnimationActive={false}
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="second"
+                      name={deviceLabel(registry, second._id)}
+                      stroke="#f97316"
+                      dot={false}
+                      connectNulls
+                      isAnimationActive={false}
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            )}
           </article>
         </section>
       )}
