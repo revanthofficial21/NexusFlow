@@ -156,8 +156,18 @@ export default function DevicesView({ onSelect, selectedDeviceId }) {
       }
       return new Date(right.lastSeen || 0).getTime() - new Date(left.lastSeen || 0).getTime();
     });
+  // The panel follows the app's selection when the user has not clicked a row, so
+  // picking a device in the chart does not leave the panel describing another one.
   const detailsDevice =
-    devices.find((device) => device._id === detailsId) || visibleDevices[0] || null;
+    devices.find((device) => device._id === detailsId) ||
+    devices.find((device) => device._id === selectedDeviceId) ||
+    visibleDevices[0] ||
+    null;
+
+  const selectDevice = (deviceId) => {
+    setDetailsId(deviceId);
+    onSelect?.(deviceId);
+  };
   const detailsUptime =
     detailsDevice?._id ? uptimeById[detailsDevice._id]?.uptimePercentage : null;
 
@@ -225,11 +235,14 @@ export default function DevicesView({ onSelect, selectedDeviceId }) {
                   <tr
                     key={device._id}
                     className={`${device.status !== "online" ? "device-row-offline" : ""} ${detailsId === device._id ? "device-row-selected" : ""}`}
-                    onClick={() => setDetailsId(device._id)}
+                    onClick={() => selectDevice(device._id)}
                   >
                     <td>
                       {editing === device._id ? (
-                        <span className="rename-cell">
+                        <span
+                          className="rename-cell"
+                          onClick={(event) => event.stopPropagation()}
+                        >
                           <input
                             value={draft}
                             onChange={(event) => setDraft(event.target.value)}
@@ -256,7 +269,10 @@ export default function DevicesView({ onSelect, selectedDeviceId }) {
                           <button
                             className="link-button"
                             aria-pressed={device._id === selectedDeviceId}
-                            onClick={() => onSelect?.(device._id)}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              selectDevice(device._id);
+                            }}
                             title="Chart this device"
                           >
                             {deviceLabel(registry, device._id)}
