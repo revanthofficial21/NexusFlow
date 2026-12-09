@@ -338,6 +338,46 @@ async function main() {
     const registryGone = await call("GET", `/api/devices/${deviceId}`);
     check("the registry entry is gone", registryGone.status === 404, `got ${registryGone.status}`);
 
+    // Analytics, trends and compare: the three endpoints whose happy path had no
+    // coverage at all - only their input validation was tested.
+    const analytics = await call("GET", `/api/telemetry/device/${deviceId}/analytics`);
+    check("analytics returns 200", analytics.status === 200, `got ${analytics.status}`);
+    check(
+      "analytics reports the device's readings",
+      analytics.body?.data?.totalReadings === 4,
+      `got ${analytics.body?.data?.totalReadings}`
+    );
+    check(
+      "analytics carries an average temperature",
+      typeof analytics.body?.data?.avgTemperature === "number",
+      `got ${JSON.stringify(analytics.body?.data?.avgTemperature)}`
+    );
+    check(
+      "analytics includes pressure, like the other rollups",
+      analytics.body?.data && "avgPressure" in analytics.body.data,
+      "avgPressure missing"
+    );
+
+    const trends = await call("GET", `/api/telemetry/device/${deviceId}/trends?interval=hour`);
+    check("trends returns 200", trends.status === 200, `got ${trends.status}`);
+    check("trends returns at least one bucket", trends.body?.count >= 1, `got ${trends.body?.count}`);
+    check(
+      "each trend bucket has a period",
+      Boolean(trends.body?.data?.[0]?.period),
+      JSON.stringify(trends.body?.data?.[0])
+    );
+
+    const comparison = await call(
+      "GET",
+      `/api/telemetry/compare?deviceIds=${deviceId},${deviceId}-temp-only`
+    );
+    check("compare returns 200", comparison.status === 200, `got ${comparison.status}`);
+    check(
+      "compare found both devices",
+      comparison.body?.foundDevices === 2,
+      `got ${comparison.body?.foundDevices}`
+    );
+
     // Pause and resume - the lifecycle a manager actually uses.
     const paused = await call("PUT", `/api/pipelines/${pipelineId}`, { enabled: false });
     check(
