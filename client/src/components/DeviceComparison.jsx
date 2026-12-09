@@ -11,7 +11,12 @@ import {
   YAxis,
 } from "recharts";
 import { useDevices } from "../hooks/useDevices";
-import { mergeSeries, normalizeHistoryRecords, withinHours } from "../services/comparisonUtils";
+import {
+  getNumericMetric,
+  mergeSeries,
+  normalizeHistoryRecords,
+  withinHours,
+} from "../services/comparisonUtils";
 import { deviceLabel } from "../services/deviceNames";
 import "./DeviceComparison.css";
 
@@ -173,10 +178,8 @@ export default function DeviceComparison() {
       ? mergeSeries(history.series.left, history.series.right, chartMetric)
       : [];
 
-  const getValue = (device, key) => {
-    const value = device?.latestReadings?.[key];
-    return Number.isFinite(Number(value)) && value !== null ? Number(value) : null;
-  };
+  // The same rule lives in comparisonUtils and is tested there; two copies would drift.
+  const getValue = getNumericMetric;
 
   return (
     <section className="comparison-page">

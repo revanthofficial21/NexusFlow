@@ -3,7 +3,7 @@
  * and a way to switch it off.
  */
 const assert = require("node:assert");
-const { createRateLimiter, resetRateLimits, deviceKey } = require("../src/middleware/rateLimit");
+const { createRateLimiter, resetRateLimits, deviceKeys } = require("../src/middleware/rateLimit");
 
 const fakeRes = () => {
   const headers = {};
@@ -37,11 +37,16 @@ const run = (limiter, req) => {
 };
 
 const main = () => {
-  // 1. The key is the device when the body carries one.
-  assert.strictEqual(deviceKey({ body: { deviceId: "a" }, ip: "1.2.3.4" }), "device:a");
-  assert.strictEqual(deviceKey({ body: [{ deviceId: "b" }], ip: "1.2.3.4" }), "device:b");
-  assert.strictEqual(deviceKey({ body: {}, ip: "1.2.3.4" }), "ip:1.2.3.4");
-  console.log("Test 1 passed: the limit is keyed by device, falling back to the address");
+  // 1. Every distinct device in the body is a key, falling back to the address.
+  assert.deepStrictEqual(deviceKeys({ body: { deviceId: "a" }, ip: "1.2.3.4" }), ["device:a"]);
+  assert.deepStrictEqual(deviceKeys({ body: [{ deviceId: "b" }], ip: "1.2.3.4" }), ["device:b"]);
+  assert.deepStrictEqual(deviceKeys({ body: {}, ip: "1.2.3.4" }), ["ip:1.2.3.4"]);
+  assert.deepStrictEqual(
+    deviceKeys({ body: [{ deviceId: "a" }, { deviceId: "b" }, { deviceId: "a" }], ip: "1.2.3.4" }),
+    ["device:a", "device:b"],
+    "a mixed batch charges every device it names, once each"
+  );
+  console.log("Test 1 passed: every distinct device in a request is charged, or the address");
 
   // 2. Up to the limit passes, past it is a 429 with Retry-After.
   process.env.TEST_RATE_LIMIT = "2";
@@ -49,7 +54,7 @@ const main = () => {
   resetRateLimits();
 
   const limiter = createRateLimiter({
-    keyOf: deviceKey,
+    keysOf: deviceKeys,
     limitEnv: "TEST_RATE_LIMIT",
     windowEnv: "TEST_RATE_WINDOW_MS",
   });
@@ -93,7 +98,7 @@ const main = () => {
   resetRateLimits();
 
   const fallback = createRateLimiter({
-    keyOf: deviceKey,
+    keysOf: deviceKeys,
     limitEnv: "TEST_RATE_LIMIT",
     windowEnv: "TEST_RATE_WINDOW_MS",
     max: 2,
