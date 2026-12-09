@@ -41,6 +41,7 @@ it turns a saved graph into a running pipeline.
 | `src/realtime/socket.js` | Broadcasts `telemetry` into `device:<id>` rooms and `alert` / `edge:activity` to everyone |
 | `src/services/` | `alertService` (persist + broadcast), `smsProvider` (mock SMS behind one function) |
 | `src/middleware/requireIngestKey.js` | x-api-key on the two write routes, compared in constant time |
+| `src/middleware/rateLimit.js` | Per-device ingest limit, fixed window in memory. Single-process by design; several instances would need a shared store |
 | `src/utils/dbError.js` | Recognises the shapes Mongoose uses for "cannot reach the database" so controllers answer 503 |
 
 ## Why the compiler builds a DAG, not a chain

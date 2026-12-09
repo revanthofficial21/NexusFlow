@@ -478,6 +478,8 @@ to remove the batch cap entirely instead of failing loudly.
 | `CLIENT_ORIGIN` | both loopback spellings | CORS allowlist, comma separated |
 | `INGEST_API_KEY` | empty | when set, writes need `x-api-key` |
 | `INGEST_BATCH_LIMIT` | 2000 | max points per `/batch` call |
+| `INGEST_RATE_LIMIT` | 600 | readings per device per window before a 429; `0` disables it |
+| `INGEST_RATE_WINDOW_MS` | 60000 | the window for that limit |
 | `EXPORT_MAX_ROWS` | 10000 | max rows in a CSV export |
 | `TELEMETRY_RETENTION_DAYS` | 30 | time-series TTL, applied at creation and via `collMod` |
 | `ALERT_RETENTION_DAYS` | 90 | alert-history TTL; kept longer than readings because it is the audit trail |

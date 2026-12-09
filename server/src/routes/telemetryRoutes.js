@@ -1,5 +1,6 @@
 const express = require("express");
 const { requireIngestKey } = require("../middleware/requireIngestKey");
+const { ingestRateLimit } = require("../middleware/rateLimit");
 
 const {
   receiveTelemetry,
@@ -22,8 +23,8 @@ const {
 const router = express.Router();
 
 // Reads stay open; the two write routes are behind the key.
-router.post("/ingest", requireIngestKey, receiveTelemetry);
-router.post("/batch", requireIngestKey, receiveTelemetryBatch);
+router.post("/ingest", requireIngestKey, ingestRateLimit, receiveTelemetry);
+router.post("/batch", requireIngestKey, ingestRateLimit, receiveTelemetryBatch);
 router.get("/latest", getLatestTelemetry);
 router.get("/stats", getTelemetryStats);
 
