@@ -1,0 +1,8 @@
+{
+  "name": "NexusFlow",
+  "description": "Visual IoT Telemetry & RxJS Rule Engine with React Flow pipeline builder, graph validation, MongoDB Time-Series storage, and dynamic stream execution.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
