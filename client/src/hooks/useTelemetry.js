@@ -91,14 +91,22 @@ export function useTelemetry({ deviceId } = {}) {
 
     fetchHistory();
 
+    // Every handler checks `active`: socket.disconnect() on cleanup still fires the
+    // disconnect event, and setting state on an unmounted component is a leak React
+    // warns about.
     socket.on("connect", () => {
+      if (!active) return;
+
       setConnected(true);
       socket.emit("subscribe:device", { deviceId });
     });
 
-    socket.on("disconnect", () => setConnected(false));
+    socket.on("disconnect", () => {
+      if (active) setConnected(false);
+    });
 
     socket.on("telemetry", (event) => {
+      if (!active) return;
       if (event?.deviceId !== deviceId) return;
 
       const timestamp = new Date(event.timestamp).getTime();

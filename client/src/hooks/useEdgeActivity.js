@@ -17,12 +17,19 @@ export function useEdgeActivity({ ttlMs = TTL_MS } = {}) {
   useEffect(() => {
     const socket = io(BASE_URL, { transports: ["websocket"] });
 
+    // The handler runs after unmount otherwise: disconnect() fires queued events, and
+    // setting state on a torn-down component is a leak.
+    let active = true;
+
     socket.on("edge:activity", (event) => {
-      if (!event?.edgeId) return;
+      if (!active || !event?.edgeId) return;
       setActiveEdges((previous) => ({ ...previous, [event.edgeId]: Date.now() }));
     });
 
-    return () => socket.disconnect();
+    return () => {
+      active = false;
+      socket.disconnect();
+    };
   }, []);
 
   useEffect(() => {

@@ -36,6 +36,7 @@ export default function InsightsView() {
   const [threshold, setThreshold] = useState(2);
   const [gapInterval, setGapInterval] = useState(5);
   const [gaps, setGaps] = useState(null);
+  const [gapsError, setGapsError] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -63,6 +64,9 @@ export default function InsightsView() {
           anomalyRes.json(),
           gapRes.ok ? gapRes.json() : null,
         ]);
+
+        // A failed gap scan used to leave the section saying "Scanning..." for ever.
+        setGapsError(gapRes.ok ? "" : `the API answered ${gapRes.status}`);
 
         if (cancelled) return;
 
@@ -296,7 +300,9 @@ export default function InsightsView() {
           ))}
         </div>
 
-        {gaps === null ? (
+        {gapsError ? (
+          <p className="muted">Gap detection unavailable: {gapsError}</p>
+        ) : gaps === null ? (
           <p className="muted">Scanning…</p>
         ) : gaps.totalGaps === 0 ? (
           <p className="muted">
