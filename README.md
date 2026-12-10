@@ -536,9 +536,6 @@ validator; `npm test` in `client/` covers them.
   types, their parameters, and the rules both sides enforce
 - [`docs/DEMO.md`](docs/DEMO.md) - a runbook for showing the project: what to start,
   what each screen proves, and the limits worth stating plainly
-- [`docs/BACKEND_INTEGRATION.md`](docs/BACKEND_INTEGRATION.md) - how the two halves fit
-  together: boot order, ingest path, socket contract, failure semantics, and the
-  questions a reviewer asks
 
 ### See it running
 
