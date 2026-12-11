@@ -224,63 +224,107 @@ The backend, shared contracts, documentation, and testing directories will be ad
 
 ### Prerequisites
 
-- Node.js
+- Node.js 20 or newer
 - npm
 - Git
-- Visual Studio Code
+- **MongoDB** — a local server, or a free Atlas cluster. Version 5.2 or newer is
+  required: the device-status rollup uses `$top`.
+- Visual Studio Code (optional)
 
 ### 1. Clone the repository
 
 ```bash
 git clone https://github.com/revanthofficial21/NexusFlow.git
-```
-
-### 2. Navigate into the project
-
-```bash
 cd NexusFlow
 ```
 
-### 3. Navigate into the frontend
+### 2. Install both halves
 
 ```bash
-cd client
+cd server && npm install
+cd ../client && npm install
 ```
 
-### 4. Install dependencies
-
-```bash
-npm install
-```
-
-### 5. Start the development server
-
-```bash
-npm run dev
-```
-
-### 6. Open the application
-
-```text
-http://localhost:5173/
-```
-
-### 7. Set up the backend
-
-In a second terminal:
+### 3. Configure the server
 
 ```bash
 cd server
-cp .env.example .env      # set MONGODB_URI
-npm install
-npm run dev
+cp .env.example .env
 ```
 
-The API listens on `http://localhost:5000`. On boot it connects to MongoDB and
-creates the `telemetry` time-series collection if it does not exist, so there is no
-manual database step.
+Open `server/.env` and set one line:
 
-Point the client at it by copying `client/.env.example` to `client/.env`.
+```
+MONGODB_URI=mongodb+srv://<user>:<password>@<cluster>/nexusflow
+```
+
+Everything else has a working default. The server reads `server/.env` (falling back to
+a repo-root `.env`), and on boot it prints which file it used:
+
+```
+env: C:\...\NexusFlow\server\.env
+MongoDB connected successfully!
+```
+
+If `MONGODB_URI` is missing or the database is unreachable, the server says so and exits
+within five seconds instead of hanging.
+
+### 4. Configure the client
+
+```bash
+cd client
+cp .env.example .env
+```
+
+`VITE_API_URL=http://localhost:5000` is the default, so this step only matters if your
+API runs elsewhere.
+
+### 5. Start both processes
+
+```bash
+# terminal 1
+cd server && npm run dev      # API on http://localhost:5000
+
+# terminal 2
+cd client && npm run dev      # UI on http://localhost:5173
+```
+
+### 6. Check it is alive
+
+```bash
+curl http://localhost:5000/api/health
+```
+
+```json
+{"success":true,"status":"healthy","service":"NexusFlow API","database":"connected"}
+```
+
+A 503 with `"status":"degraded"` and `"database":"disconnected"` means the API is up but
+MongoDB is not — check `MONGODB_URI` before anything else.
+
+### 7. Put data in it
+
+The UI is empty until something reports. Two scripts stand in for hardware:
+
+```bash
+cd server
+npm run seed     # creates and starts a sample rule
+npm run gen      # posts readings ~5/sec, with occasional spikes
+```
+
+Then open `http://localhost:5173` — the dashboard shows live readings, the rule fires
+when temperature crosses the threshold, and alerts appear in the sidebar.
+
+### 8. Prove the installation (optional)
+
+```bash
+cd server && npm test              # 16 scripts, no database needed
+cd client && npm test              # 24 cases
+node server/scripts/smoke-test.js  # 69 checks against the running API
+```
+
+The smoke test needs the server running and a reachable database; everything else runs
+anywhere.
 
 ## Running the Application
 
