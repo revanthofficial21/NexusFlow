@@ -4,7 +4,9 @@
 
 NexusFlow is a web-based IoT telemetry and dynamic rule-engine project designed to allow factory operators and developers to create data-processing workflows through a visual drag-and-drop interface.
 
-Instead of hardcoding business rules, users will be able to connect sensor sources, processing operations, conditions, and alert actions through a visual node-based canvas.
+Instead of hardcoding business rules, a user connects sensor sources, processing
+operations, conditions and alert actions on a visual node canvas, and the server compiles
+that graph into a running stream.
 
 The project is being developed using React, React Flow, Node.js, Express, MongoDB Time-Series, and RxJS.
 
@@ -15,9 +17,10 @@ The project is being developed using React, React Flow, Node.js, Express, MongoD
 - [Project Overview](#project-overview)
 - [Problem Statement](#problem-statement)
 - [Project Objectives](#project-objectives)
-- [Current Features](#current-features)
+- [Screenshots](#screenshots)
+- [Features](#features)
 - [Technology Stack](#technology-stack)
-- [Project Architecture](#project-architecture)
+- [Architecture](#architecture)
 - [Project Structure](#project-structure)
 - [Installation and Setup](#installation-and-setup)
 - [Running the Application](#running-the-application)
@@ -25,23 +28,27 @@ The project is being developed using React, React Flow, Node.js, Express, MongoD
 - [Example IoT Pipeline](#example-iot-pipeline)
 - [Team Responsibilities](#team-responsibilities)
 - [Development Roadmap](#development-roadmap)
+- [Verification](#verification)
 - [Future Enhancements](#future-enhancements)
 
 ## Project Overview
 
-NexusFlow aims to simplify IoT device monitoring and automation by providing a visual programming environment for creating dynamic data-processing pipelines.
+NexusFlow is a visual programming environment for IoT data pipelines. You wire a graph
+on a canvas - a sensor, a moving average, a threshold, an alert - and the server compiles
+that graph into a running RxJS stream. Change the rule in the browser and the running
+logic changes with it; no redeploy.
 
-Users will be able to:
+What it does today:
 
-- Connect IoT sensor data sources.
-- Apply mathematical operations.
-- Calculate moving averages.
-- Define threshold conditions.
-- Configure alert actions.
-- Monitor incoming telemetry.
-- Visualize rule execution in real time.
+- **Ingest** telemetry over HTTP, single point or batch, rate-limited per device.
+- **Compile** a saved graph into one observable per node, evaluated continuously.
+- **Alert** when a condition holds, over WebSocket, mock SMS and webhooks with retries.
+- **Analyse** the stored data: quality, anomalies, missing readings, uptime, trends.
+- **Show** it all in eight views: builder, dashboard, devices, comparison, alerts,
+  insights, device health, overview.
 
-The goal is to provide a flexible rule engine in which business logic can be changed through a visual interface without modifying backend source code for every rule change.
+The point is that business logic lives in data, not in code. A new rule is a row in the
+`pipelines` collection, not a commit.
 
 ## Problem Statement
 
@@ -68,157 +75,209 @@ NexusFlow addresses these challenges through a visual graph builder, optimized t
 7. Generate alerts when configured conditions are satisfied.
 8. Provide real-time monitoring dashboards.
 
-## Current Features
+## Screenshots
 
-The following features have been implemented in the initial frontend development.
+All eight views, from the running application.
 
-### 1. NexusFlow Dashboard
+| Visual Rule Builder | Telemetry Dashboard |
+| --- | --- |
+| ![Rule builder](docs/screenshots/builder.png) | ![Dashboard](docs/screenshots/dashboard.png) |
+| Drag nodes onto the canvas, wire them, run a dry test, save the rule | One device over time, with a 1h / 6h / 24h / week window and metric toggles |
 
-- Dark-themed application interface.
-- NexusFlow branding and system status indicator.
-- Workspace navigation sidebar.
-- Visual Rule Builder page.
-- Pipeline information section.
+| Devices | Device Comparison |
+| --- | --- |
+| ![Devices](docs/screenshots/devices.png) | ![Comparison](docs/screenshots/comparison.png) |
+| What is reporting, the registry names, uptime, and per-device details | Two devices side by side: latest reading, stored range, and both on one axis |
 
-### 2. React Flow Canvas
+| Alerts | Insights |
+| --- | --- |
+| ![Alerts](docs/screenshots/alerts.png) | ![Insights](docs/screenshots/insights.png) |
+| Every rule match, filterable by state, rule and severity, acknowledgeable, paged | Data quality, anomalies, missing data and trends |
 
-- Interactive node-based workflow canvas.
-- Custom node components.
-- Connected workflow visualization.
-- Animated connections.
-- Canvas background grid.
-- Zoom and navigation controls.
-- Minimap.
-- Node movement and connection support through React Flow.
+| Device Health | Workspace Overview |
+| --- | --- |
+| ![Device health](docs/screenshots/deviceHealth.png) | ![Overview](docs/screenshots/overview.png) |
+| Connectivity, latest readings and uptime for every device, searchable | Rules, devices, readings and alerts at a glance |
 
-### 3. Initial Custom Node Library
+## Features
 
-| Node | Purpose |
-|---|---|
-| Data Source | Represents an IoT sensor input |
-| Moving Average | Represents rolling-average processing |
-| Threshold | Represents a condition check |
-| SMS Alert | Represents an alert action |
+### Visual rule builder
 
-### 4. Node Library Interface
+- Drag-and-drop canvas (React Flow) with six node types: **Data Source, Moving Average,
+  Threshold, Alert, Webhook, SMS**.
+- Live validation in the browser: a sensor with no device, a node with no input, an action
+  with an output, a webhook without an `http(s)` URL, a window size out of range - each is
+  flagged on the node with an amber ring and a `!` badge before you save.
+- **Execute Pipeline** runs the graph against readings you type in, with no side effects.
+- Save, load, update, pause/resume and delete rules; the list is searchable and paged.
 
-- Dedicated node library panel.
-- Buttons for adding different node types.
-- Node descriptions and visual indicators.
-- Dynamic node count.
-- Connection count.
-- Reset Canvas control.
+### Streaming engine
 
-**Note:** The current implementation is a frontend prototype. Backend execution, database persistence, live telemetry processing, and actual SMS delivery are planned development tasks.
+- Saved graphs are compiled to **RxJS**: one observable per node, memoised, fan-in merged.
+- One process-wide `Subject` carries every reading; each rule holds its own filtered
+  subscription, so fifty rules cost one ingest subscription, not fifty.
+- One alert per rule per cooldown window (30 s default); suppressed matches are counted.
+
+### Telemetry and devices
+
+- Time-series ingest, single point or batch, with per-device rate limiting.
+- Device registry: give a device a human name and location; renaming never touches history.
+- Live charts over WebSocket, history, statistics, CSV export, and a 30-day retention.
+
+### Analysis
+
+- **Data quality** - completeness per device, measured against the fields that device
+  actually reports, plus duplicate timestamps.
+- **Anomalies** - per-device, per-field z-score against that device's own baseline.
+- **Missing data** - silences longer than an expected interval, with the readings that
+  never arrived.
+- **Uptime**, **trends** (hourly/daily), **comparison** and **per-device analytics**.
+
+### Alerting
+
+- Alerts persisted with level, channel, value and acknowledgement state, filterable and
+  paged, with a 90-day retention.
+- **SMS** through one provider function (log or fail, for testing).
+- **Webhook** delivery with three attempts and backoff; a 4xx is never retried, and a
+  final failure becomes a critical alert naming the attempt count.
 
 ## Technology Stack
 
-### Frontend
+| Layer | Technology | Used for |
+| --- | --- | --- |
+| Client | React 19, Vite | Views, dev server, production build |
+| Client | @xyflow/react | The node canvas |
+| Client | Recharts | Every chart |
+| Client | Socket.IO client | Live telemetry, alerts, canvas activity |
+| Client | lucide-react | Icons |
+| Server | Node.js 20, Express | The API |
+| Server | RxJS | The rule engine |
+| Server | Socket.IO | Rooms and broadcasts |
+| Server | Mongoose | Models and aggregation |
+| Data | MongoDB 5.2+ | Time-series telemetry, rules, alerts, devices |
+| Tests | node:test, assert | 16 server scripts, 24 client cases |
+| CI | GitHub Actions | Server tests, client lint/build/tests, e2e with `mongo:7` |
 
-| Technology | Purpose |
-|---|---|
-| React | Component-based user interface |
-| Vite | Frontend development and build tooling |
-| JavaScript | Application logic |
-| @xyflow/react | Visual node-based graph editor |
-| Axios | HTTP communication |
-| Socket.IO Client | Real-time communication |
-| Recharts | Data visualization |
-| Lucide React | Interface icons |
-| CSS | Styling and responsive layouts |
-
-### Backend – Planned
-
-| Technology | Purpose |
-|---|---|
-| Node.js | Backend runtime |
-| Express.js | API development |
-| Socket.IO | Real-time telemetry communication |
-| RxJS | Reactive stream processing |
-| MongoDB | Database |
-| MongoDB Time-Series | High-frequency telemetry storage |
-| Mongoose | Database interaction |
-
-## Project Architecture
-
-The planned architecture consists of the following components:
+## Architecture
 
 ```text
-              FRONTEND
-                 |
-          React + Vite
-                 |
-           React Flow
-                 |
-          Graph JSON
-                 |
-                 v
-          NODE.JS BACKEND
-                 |
-          Graph Validator
-                 |
-          Stream Compiler
-                 |
-            RxJS Engine
-                 |
-          Telemetry Stream
-                 |
-       MongoDB Time-Series
-                 |
-          Rule Evaluation
-                 |
-          Alert Generation
-                 |
-          WebSocket Updates
-                 |
-          React Dashboard
+                      Browser (React + Vite, :5173)
+                        │                    │
+             REST /api/*│                    │ WebSocket
+                        ▼                    ▼
+              ┌─────────────────────────────────────┐
+              │      Express + Socket.IO (:5000)    │
+              │                                     │
+              │  cors → json(5mb) → routers → 404   │
+              │  → JSON error handler               │
+              │                                     │
+              │  ingest: key → rate limit → validate│
+              │  → insert → publish                 │
+              └───────┬──────────────────┬──────────┘
+                      │                  │
+             ┌────────▼────────┐   ┌─────▼──────────────┐
+             │  telemetryBus   │   │  Socket.IO rooms   │
+             │  (RxJS Subject) │   │  device:<id>       │
+             └────────┬────────┘   └─────┬──────────────┘
+                      │                  │ telemetry (room)
+             ┌────────▼────────┐         │ alert (everyone)
+             │  ruleRegistry   │         │ edge:activity
+             │  compiled rules │         │
+             └────────┬────────┘         │
+                      │ alerts           │
+             ┌────────▼────────┐         │
+             │  alertService   │─────────┘
+             │  persist+broadcast
+             └────────┬────────┘
+                      │
+             ┌────────▼────────────────────────────┐
+             │  MongoDB                            │
+             │  telemetry (time-series, 30d TTL)   │
+             │  pipelines · alerts (90d TTL) · devices │
+             └─────────────────────────────────────┘
 ```
 
-The frontend will serialize visual workflows into JSON. The backend will validate the graph and compile supported node types into executable reactive streams.
+**How a rule runs.** The canvas serialises to `{nodes, edges}`. `POST /api/pipelines`
+validates it (`validateGraph`) and saves it; `ruleRegistry.compile` then builds one
+observable per node, merges fan-in, and subscribes to `liveSourceFor(bus, deviceId)` -
+which fails closed when a sensor names no device. Readings published by ingest flow
+through that graph; a threshold crossing reaches an action node, which calls
+`alertService.record`.
 
-Incoming sensor telemetry will then pass through the configured pipeline.
+**How the two halves talk.** REST for anything that can be asked for later; WebSocket for
+what only matters now. Telemetry is room-scoped to `device:<id>`; alerts are broadcast to
+everyone, because a manager watching one device still needs to know a rule fired elsewhere.
+
+**How failures are answered.**
+
+| Situation | Response |
+| --- | --- |
+| MongoDB unreachable | 503 in milliseconds (`bufferCommands: false`, 5 s selection timeout) |
+| Health check | `/api/health` → 503 `degraded` with the connection state |
+| Malformed JSON | 400 JSON, not Express's HTML stack trace |
+| Body over 5 MB | 413 |
+| Invalid reading | 400 listing every validation error |
+| Repeated query parameter | 400 - an array would silently change what the filter means |
+| Ingest flood from one device | 429 with `Retry-After` and `X-RateLimit-*` |
+| Invalid graph | 400 with every error, from parse and execute alike |
+
+**Data model.**
+
+| Collection | Kind | Retention |
+| --- | --- | --- |
+| `telemetry` | time-series (`timeField: timestamp`, `metaField: metadata`, seconds) | 30 days (`TELEMETRY_RETENTION_DAYS`) |
+| `pipelines` | documents: `name`, `description`, `nodes`, `edges`, `enabled` | - |
+| `alerts` | documents: `ruleId`, `ruleName`, `deviceId`, `value`, `level`, `channel`, `acknowledged`, `at` | 90 days (`ALERT_RETENTION_DAYS`) |
+| `devices` | registry: `deviceId` (unique), `name`, `location`, `deviceType` | - |
+
+Retention is enforced by MongoDB (TTL / `expireAfterSeconds`), not by a scheduled job.
 
 ## Project Structure
 
-Current frontend structure:
-
 ```text
 NexusFlow/
-│
-├── client/
-│   ├── public/
-│   │
+├── client/                          React application
 │   ├── src/
-│   │   ├── assets/
-│   │   │
+│   │   ├── App.jsx                  shell: navigation, live panel, builder wiring
+│   │   ├── App.css                  the whole visual system
 │   │   ├── components/
-│   │   │   ├── common/
-│   │   │   ├── dashboard/
-│   │   │   ├── graph/
-│   │   │   │   └── FlowCanvas.jsx
-│   │   │   │
-│   │   │   └── nodes/
-│   │   │
-│   │   ├── hooks/
-│   │   ├── pages/
-│   │   ├── services/
-│   │   ├── store/
-│   │   ├── styles/
-│   │   ├── utils/
-│   │   │
-│   │   ├── App.jsx
-│   │   ├── App.css
-│   │   ├── index.css
+│   │   │   ├── graph/               FlowCanvas, nodeLibrary, custom nodes
+│   │   │   ├── telemetry/           TelemetryDashboard (range + metric toggles)
+│   │   │   ├── dashboard/           OverviewDashboard
+│   │   │   ├── DevicesView.jsx      registry, uptime, details, filters
+│   │   │   ├── DevicesPanel.jsx     device summary cards
+│   │   │   ├── AlertsView.jsx       filters, severity, paging, acknowledge
+│   │   │   ├── InsightsView.jsx     quality, anomalies, gaps, trends
+│   │   │   ├── DeviceHealth.jsx     connectivity and health cards
+│   │   │   └── DeviceComparison.jsx two devices: latest, range, overlay chart
+│   │   ├── hooks/                   useTelemetry, useAlerts, useDevices, useEdgeActivity
+│   │   ├── services/                API clients, graph helpers, device names
 │   │   └── main.jsx
-│   │
-│   ├── package.json
+│   ├── tests/                       apiContract, graphWarnings, deviceNames, comparisonUtils
 │   └── vite.config.js
-│
-├── README.md
-└── .gitignore
+├── server/                          Express API
+│   ├── src/
+│   │   ├── index.js                 boot: env → Mongo → collections → registry → socket → listen
+│   │   ├── app.js                   middleware order, routers, health, error handler
+│   │   ├── compiler/                validateGraph, describeGraph, graphCompiler (RxJS)
+│   │   ├── controllers/             telemetry, pipelines, alerts, devices, compiler
+│   │   ├── streams/                 telemetryBus (Subject), ruleRegistry (live rules)
+│   │   ├── realtime/                socket.js - rooms and broadcasts
+│   │   ├── services/                alertService, smsProvider
+│   │   ├── models/                  Telemetry, Pipeline, Alert, Device
+│   │   ├── middleware/              requireIngestKey, rateLimit
+│   │   ├── config/                  loadEnv, env (envInt), timeseries, alertRetention, db
+│   │   └── utils/                   paging, queryParam, dbError
+│   ├── tests/                       16 scripts, no database needed
+│   └── scripts/                     seedDemo, generateTelemetry, smoke-test, benchmarkIngestion
+├── docs/
+│   ├── ARCHITECTURE.md              components and where the seams are
+│   ├── GRAPH_FORMAT.md              the canvas/server node contract
+│   ├── DEMO.md                      a runbook for showing the project
+│   └── screenshots/                 the eight views
+├── .github/workflows/ci.yml         server, client, and database-backed jobs
+└── README.md
 ```
-
-The backend, shared contracts, documentation, and testing directories will be added during subsequent development phases.
 
 ## Installation and Setup
 
@@ -320,7 +379,7 @@ when temperature crosses the threshold, and alerts appear in the sidebar.
 ```bash
 cd server && npm test              # 16 scripts, no database needed
 cd client && npm test              # 24 cases
-node server/scripts/smoke-test.js  # 69 checks against the running API
+node server/scripts/smoke-test.js  # 70 checks against the running API
 ```
 
 The smoke test needs the server running and a reachable database; everything else runs
@@ -632,7 +691,8 @@ Represents a condition that compares an incoming value against a configured thre
 
 **SMS Alert**
 
-Represents a notification action that will be triggered when the configured condition is satisfied.
+A notification action: when the condition it receives holds, an alert is recorded, pushed
+to the browser and delivered on its channel.
 
 **Webhook**
 
@@ -699,64 +759,76 @@ The intended behavior is to trigger an alert when the moving-average temperature
 
 ## Development Roadmap
 
-### Week 1 – Foundation
+All four weeks are complete. The state below is the state of `main`.
 
-- [x] GitHub repository creation.
-- [x] Git branch setup for project lead.
-- [x] React + Vite initialization.
-- [x] Frontend dependency installation.
-- [x] Frontend folder structure creation.
-- [x] NexusFlow dashboard foundation.
-- [x] React Flow canvas implementation.
-- [x] Initial custom nodes.
-- [x] Interactive Node Library interface.
+### Week 1 - Foundation
 
-Remaining Week 1 tasks:
+- [x] Repository, branch workflow and folder layout.
+- [x] React + Vite client, dark themed shell.
+- [x] React Flow canvas with six custom node types and a node library panel.
+- [x] Express API skeleton with CORS, JSON body handling and a JSON error handler.
+- [x] MongoDB time-series collection created on boot, with 30-day retention.
+- [x] Ingest API (single point and batch) with validation.
+- [x] Sensor data generator and demo seed script.
+- [x] Graph serialisation between canvas and server.
 
-- [ ] MongoDB Time-Series collection setup.
-- [ ] Express telemetry ingestion API.
-- [ ] Sensor data generator.
-- [ ] Frontend graph serialization.
+### Week 2 - Logic Compiler
 
-### Week 2 – Logic Compiler
+- [x] Graph validator: one sensor, no cycles, every node connected, device required.
+- [x] RxJS compiler: one observable per node, memoised, fan-in merged.
+- [x] Dry-run endpoint that executes a graph without side effects.
+- [x] Pipeline persistence: save, load, update, delete, list with paging and search.
+- [x] Ingestion performance benchmark (`npm run bench`).
 
-- [ ] Graph JSON validation.
-- [ ] Node registry implementation.
-- [ ] RxJS stream compiler.
-- [ ] Moving-average operator.
-- [ ] Threshold operator.
-- [ ] Dynamic pipeline execution.
-- [ ] Ingestion performance benchmark.
+### Week 3 - Live Rule Execution
 
-### Week 3 – Live Rule Execution
+- [x] Telemetry bus (one `Subject`) wired to the compiled rule registry.
+- [x] Continuous evaluation of every saved rule, with pause/resume.
+- [x] WebSocket telemetry in device rooms, plus alerts and canvas activity.
+- [x] Live charts, history, statistics and CSV export.
+- [x] Pipeline execution status, suppressed-alert counts and execution results.
 
-- [ ] Connect telemetry to RxJS pipelines.
-- [ ] Implement continuous rule evaluation.
-- [ ] Integrate WebSocket telemetry.
-- [ ] Build live charts.
-- [ ] Display pipeline execution status.
+### Week 4 - Alerting and Final Integration
 
-### Week 4 – Alerting and Final Integration
+- [x] Webhook action with three attempts and backoff; 4xx never retried.
+- [x] Mock SMS provider (`log` / `fail`) behind one function.
+- [x] Visual feedback: node warnings, connection state, alert panel, ack flow.
+- [x] Device registry with human names, plus uptime, health and comparison views.
+- [x] Insights: data quality, anomalies, missing data, trends.
+- [x] Ingest rate limiting, alert retention, health endpoint.
+- [x] Sixteen server test scripts, 24 client tests, contract test, 70-check smoke test.
+- [x] CI: server tests, client lint + build + tests, and a database-backed job.
+- [x] Documentation: architecture, graph format, demo runbook.
 
-- [ ] Implement webhook actions.
-- [ ] Integrate mock SMS notifications.
-- [ ] Add visual execution feedback.
-- [ ] Optimize stream processing.
-- [ ] Complete integration testing.
-- [ ] Prepare final project demonstration.
+## Verification
+
+| Command | What it proves | Needs a database |
+| --- | --- | --- |
+| `cd server && npm test` | 16 scripts: validator, compiler, regressions, HTTP surface, socket, alerts, SMS, webhook, env, paging, retention, rate limit | No |
+| `cd client && npm test` | 24 cases: graph warnings, device naming, comparison helpers, client/server endpoint contract | No |
+| `cd client && npx eslint .` | no unused code, no hooks-rule violations | No |
+| `cd client && npm run build` | the production bundle builds | No |
+| `node server/scripts/smoke-test.js` | 70 checks end to end: ingest, stats, history, device-status, export, registry, quality, anomalies, gaps, uptime, compare, analytics, trends, pipeline CRUD, pause/resume, compiler | **Yes** |
+| `cd server && npm run bench` | ingestion throughput | **Yes** |
+
+CI runs the first four and the smoke test (against a `mongo:7` service) on every push to
+`main` and `revanth`.
 
 ## Future Enhancements
 
-- Advanced visual programming nodes.
-- Multiple sensor and device integrations.
-- Custom mathematical operations.
-- Conditional branching.
-- Multiple alert channels.
-- Rule execution history.
-- User authentication and role-based access.
-- Workspace and pipeline management.
-- Advanced telemetry analytics.
-- Production deployment and monitoring.
+Real candidates, in rough order of value - none of them is started.
+
+- **Authentication and roles.** Reads are open by design so a dashboard can poll without
+  a secret; writes are keyed. A real deployment wants users, roles and audit trails.
+- **Shared rate-limit store.** The ingest limit is per process; several instances would
+  need Redis or similar.
+- **Multi-tenancy.** One database, one team. Tenants would need a scope on every model.
+- **Conditional branching in the canvas.** The compiler already handles fan-out; an
+  `if` node would make it a decision engine rather than a filter chain.
+- **Rule execution history.** Alerts are recorded; the values that led to them are only
+  in telemetry.
+- **Deployment.** No Dockerfile or compose file yet - the fastest path is a compose file
+  with MongoDB, the API and a built client.
 
 ---
 
@@ -770,6 +842,6 @@ Remaining Week 1 tasks:
 
 **Repository:** https://github.com/revanthofficial21/NexusFlow
 
-**Development Status:** Initial Frontend Implementation
+**Development Status:** Complete - v1.0.0
 
 **Primary Objective:** Building a visual IoT telemetry platform with a dynamic, user-defined rule engine.
