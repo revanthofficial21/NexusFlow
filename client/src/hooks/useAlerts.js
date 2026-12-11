@@ -4,8 +4,8 @@ import { io } from "socket.io-client";
 const BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
 const MAX_ALERTS = 20;
 
-async function fetchAlertHistory(acknowledged, ruleId) {
-  const params = new URLSearchParams({ limit: String(MAX_ALERTS) });
+async function fetchAlertHistory(acknowledged, ruleId, page) {
+  const params = new URLSearchParams({ limit: String(MAX_ALERTS), page: String(page) });
 
   if (acknowledged) params.set("acknowledged", acknowledged);
   if (ruleId) params.set("ruleId", ruleId);
@@ -17,7 +17,10 @@ async function fetchAlertHistory(acknowledged, ruleId) {
     throw new Error(data.message || `Unable to load alerts (${response.status})`);
   }
 
-  return Array.isArray(data.alerts) ? data.alerts : [];
+  return {
+    alerts: Array.isArray(data.alerts) ? data.alerts : [],
+    total: Number.isFinite(data.total) ? data.total : 0,
+  };
 }
 
 /**
@@ -26,28 +29,12 @@ async function fetchAlertHistory(acknowledged, ruleId) {
  * History and live events follow both filters. A live match is unacknowledged by
  * definition, so it does not belong in an acknowledged-only view.
  */
-export function useAlerts({ deviceId, acknowledged, ruleId } = {}) {
+export function useAlerts({ deviceId, acknowledged, ruleId, page = 1 } = {}) {
   const [alerts, setAlerts] = useState([]);
+  const [total, setTotal] = useState(0);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState("");
   const historyRequestId = useRef(0);
-
-  const load = useCallback(async () => {
-    const requestId = ++historyRequestId.current;
-
-    try {
-      const history = await fetchAlertHistory(acknowledged, ruleId);
-
-      if (requestId !== historyRequestId.current) return;
-
-      setAlerts(history);
-      setError("");
-    } catch (cause) {
-      if (requestId === historyRequestId.current) {
-        setError(cause.message || "Unable to load alerts");
-      }
-    }
-  }, [acknowledged, ruleId]);
 
   useEffect(() => {
     let active = true;
@@ -55,11 +42,12 @@ export function useAlerts({ deviceId, acknowledged, ruleId } = {}) {
 
     const fetchHistory = async () => {
       try {
-        const history = await fetchAlertHistory(acknowledged, ruleId);
+        const history = await fetchAlertHistory(acknowledged, ruleId, page);
 
         if (!active || requestId !== historyRequestId.current) return;
 
-        setAlerts(history);
+        setAlerts(history.alerts);
+        setTotal(history.total);
         setError("");
       } catch (cause) {
         if (active && requestId === historyRequestId.current) {
@@ -74,7 +62,7 @@ export function useAlerts({ deviceId, acknowledged, ruleId } = {}) {
       active = false;
       historyRequestId.current += 1;
     };
-  }, [acknowledged, ruleId]);
+  }, [acknowledged, ruleId, page]);
 
   useEffect(() => {
     let active = true;
@@ -139,5 +127,5 @@ export function useAlerts({ deviceId, acknowledged, ruleId } = {}) {
     [acknowledged]
   );
 
-  return { alerts, connected, acknowledge, refresh: load, error };
+  return { alerts, total, connected, acknowledge, error };
 }

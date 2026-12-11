@@ -21,8 +21,4 @@ function telemetryStream() {
   return telemetrySubject.asObservable();
 }
 
-function subscriberCount() {
-  return telemetrySubject.observers.length;
-}
-
-module.exports = { publishTelemetry, telemetryStream, subscriberCount };
+module.exports = { publishTelemetry, telemetryStream };

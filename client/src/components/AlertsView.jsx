@@ -3,6 +3,9 @@ import { useAlerts } from "../hooks/useAlerts";
 
 const BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
+// Matches the hook's MAX_ALERTS, so "page 2" means the next twenty.
+const MAX_ALERTS_PER_PAGE = 20;
+
 const when = (timestamp) =>
   timestamp ? new Date(timestamp).toLocaleString() : "-";
 
@@ -17,11 +20,22 @@ export default function AlertsView() {
   const [severityFilter, setSeverityFilter] = useState("");
   const [search, setSearch] = useState("");
   const [rules, setRules] = useState([]);
+  const [page, setPage] = useState(1);
 
-  const { alerts, connected, acknowledge, error } = useAlerts({
+  const { alerts, total, connected, acknowledge, error } = useAlerts({
     acknowledged: stateFilter || undefined,
     ruleId: ruleFilter || undefined,
+    page,
   });
+
+  // A new filter means a new result set: staying on page 4 of the old one shows an
+  // empty table and looks like a bug.
+  const changeFilter = (setter) => (value) => {
+    setter(value);
+    setPage(1);
+  };
+
+  const lastPage = Math.max(1, Math.ceil(total / MAX_ALERTS_PER_PAGE));
 
   // Rule names come from the pipeline list; alerts only carry the id.
   useEffect(() => {
@@ -71,19 +85,19 @@ export default function AlertsView() {
         <div className="alert-filters">
           <button
             className={stateFilter === "" ? "active" : ""}
-            onClick={() => setStateFilter("")}
+            onClick={() => changeFilter(setStateFilter)("")}
           >
             All
           </button>
           <button
             className={stateFilter === "false" ? "active" : ""}
-            onClick={() => setStateFilter("false")}
+            onClick={() => changeFilter(setStateFilter)("false")}
           >
             Unacknowledged
           </button>
           <button
             className={stateFilter === "true" ? "active" : ""}
-            onClick={() => setStateFilter("true")}
+            onClick={() => changeFilter(setStateFilter)("true")}
           >
             Acknowledged
           </button>
@@ -91,7 +105,7 @@ export default function AlertsView() {
           <select
             className="rule-filter"
             value={ruleFilter}
-            onChange={(event) => setRuleFilter(event.target.value)}
+            onChange={(event) => changeFilter(setRuleFilter)(event.target.value)}
             aria-label="filter by rule"
           >
             <option value="">Every rule</option>
@@ -104,7 +118,7 @@ export default function AlertsView() {
           <select
             className="rule-filter"
             value={severityFilter}
-            onChange={(event) => setSeverityFilter(event.target.value)}
+            onChange={(event) => changeFilter(setSeverityFilter)(event.target.value)}
             aria-label="filter by severity"
           >
             <option value="">Every severity</option>
@@ -124,6 +138,12 @@ export default function AlertsView() {
         {error && (
           <p className="pipeline-error" role="alert">
             Alerts unavailable: {error}
+          </p>
+        )}
+
+        {total > 0 && (
+          <p className="muted">
+            {total} alert{total === 1 ? "" : "s"} in total, page {page} of {lastPage}
           </p>
         )}
 
@@ -175,6 +195,20 @@ export default function AlertsView() {
           </table>
         )}
       </section>
+
+      {lastPage > 1 && (
+        <div className="alert-filters">
+          <button disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>
+            ← Newer
+          </button>
+          <button
+            disabled={page >= lastPage}
+            onClick={() => setPage((current) => current + 1)}
+          >
+            Older →
+          </button>
+        </div>
+      )}
     </div>
   );
 }

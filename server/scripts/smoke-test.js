@@ -154,6 +154,27 @@ async function main() {
     `got ${statsForDevice?.totalReadings}`
   );
 
+  // Paging: the view can reach older alerts only if the API reports a total.
+  const alertPage = await call("GET", "/api/alerts?limit=1&page=1");
+  check("GET /api/alerts?limit=1&page=1 returns 200", alertPage.status === 200, `got ${alertPage.status}`);
+  check(
+    "the alert list reports a total and the page it returned",
+    typeof alertPage.body?.total === "number" && alertPage.body?.page === 1,
+    JSON.stringify({ total: alertPage.body?.total, page: alertPage.body?.page })
+  );
+  check(
+    "a page size of one returns at most one alert",
+    (alertPage.body?.alerts || []).length <= 1,
+    `got ${(alertPage.body?.alerts || []).length}`
+  );
+
+  const farPage = await call("GET", "/api/alerts?limit=1&page=9999");
+  check(
+    "a page past the end is empty, not an error",
+    farPage.status === 200 && (farPage.body?.alerts || []).length === 0,
+    `got ${farPage.status}`
+  );
+
   const alerts = await call("GET", "/api/alerts?limit=5");
   check("GET /api/alerts returns 200", alerts.status === 200, `got ${alerts.status}`);
   check("alerts response carries an array", Array.isArray(alerts.body?.alerts));

@@ -323,7 +323,7 @@ parse endpoint reports `branches` - every node with more than one outgoing edge.
 | GET | `/api/devices/:deviceId` | One registry entry |
 | PUT | `/api/devices/:deviceId` | Create or rename (upsert) |
 | DELETE | `/api/devices/:deviceId` | Remove the entry, leaving telemetry alone |
-| GET | `/api/alerts` | Alert history, newest first; filters: `limit`, `ruleId`, `acknowledged` |
+| GET | `/api/alerts` | Alert history, newest first; filters: `limit`, `page`, `ruleId`, `acknowledged`; returns `total` and `page` |
 | PATCH | `/api/alerts/:id/ack` | Acknowledge an alert |
 
 `GET /api/health` returns `503` when MongoDB is disconnected, so it is safe to use

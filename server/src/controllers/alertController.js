@@ -7,7 +7,7 @@ const {
 const alerts = new AlertService();
 
 async function listAlerts(req, res) {
-  const { limit, ruleId, acknowledged } = req.query;
+  const { limit, page, ruleId, acknowledged } = req.query;
 
   // ?ruleId=a&ruleId=b arrives as an array; String([...]) would be "a,b" and
   // silently match nothing.
@@ -28,12 +28,15 @@ async function listAlerts(req, res) {
   }
 
   try {
-    const records = await alerts.list({ limit, ruleId, acknowledged });
+    const result = await alerts.list({ limit, page, ruleId, acknowledged });
 
     return res.status(200).json({
       success: true,
-      count: records.length,
-      alerts: records,
+      count: result.alerts.length,
+      total: result.total,
+      page: result.page,
+      limit: result.limit,
+      alerts: result.alerts,
     });
   } catch (error) {
     if (isDatabaseUnavailable(error)) return respondDatabaseUnavailable(res);

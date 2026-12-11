@@ -12,6 +12,7 @@ import {
 } from "recharts";
 import { useDevices } from "../hooks/useDevices";
 import {
+  getLatestReadingTimestamp,
   getNumericMetric,
   mergeSeries,
   normalizeHistoryRecords,
@@ -231,7 +232,7 @@ export default function DeviceComparison() {
                 <p>{device.deviceType || "IoT Device"} · {device.location || "Location unavailable"}</p>
                 <small>
                   Last reading:{" "}
-                  {device.lastSeen ? new Date(device.lastSeen).toLocaleString() : "Unavailable"}
+                  {getLatestReadingTimestamp(device)?.toLocaleString() ?? "Unavailable"}
                 </small>
               </article>
             ))}

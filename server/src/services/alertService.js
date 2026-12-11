@@ -36,11 +36,16 @@ class AlertService {
     return plain;
   }
 
-  async list({ limit = 50, ruleId, acknowledged } = {}) {
+  async list({ limit = 50, page = 1, ruleId, acknowledged } = {}) {
     const requested = Number(limit);
     const capped = Number.isFinite(requested)
       ? Math.min(Math.max(Math.trunc(requested), 1), 500)
       : 50;
+
+    const requestedPage = Number(page);
+    const currentPage = Number.isFinite(requestedPage)
+      ? Math.max(Math.trunc(requestedPage), 1)
+      : 1;
 
     const query = {};
 
@@ -49,7 +54,18 @@ class AlertService {
     if (acknowledged === "true") query.acknowledged = true;
     if (acknowledged === "false") query.acknowledged = false;
 
-    return Alert.find(query).sort({ at: -1 }).limit(capped).lean();
+    // The view could only ever show the newest handful; without a total it cannot say
+    // whether there are older pages to reach.
+    const [alerts, total] = await Promise.all([
+      Alert.find(query)
+        .sort({ at: -1 })
+        .skip((currentPage - 1) * capped)
+        .limit(capped)
+        .lean(),
+      Alert.countDocuments(query),
+    ]);
+
+    return { alerts, total, page: currentPage, limit: capped };
   }
 
   async acknowledge(id) {
