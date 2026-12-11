@@ -85,6 +85,23 @@ The container is **internal by default**; the catch-all rewrite is what makes it
 (see `client/src/services/apiBase.js`). Setting it to a URL would send the browser
 straight at the API and reintroduce CORS.
 
+### If the deployment answers 500 on every route
+
+The server exits when it cannot reach MongoDB in development, and on a container platform
+that becomes a restart loop with an opaque 500 for every request. Since the deployment
+fix, `NODE_ENV=production` starts degraded instead: the process stays up, `/` serves the
+client, and `/api/health` answers 503 with `"database":"disconnected"`.
+
+So a 503 on `/api/health` now means "the app is fine, the database string is not". Check,
+in order:
+
+1. `MONGODB_URI` is set on the project, and the value is the Atlas string with the
+   password already substituted.
+2. The cluster's IP allowlist includes Vercel. Vercel has no fixed egress IPs on most
+   plans, so a demo needs `0.0.0.0/0`; a production setup should use a proxy or a
+   dedicated egress.
+3. The database user exists and has read/write on that database name.
+
 ### Live updates
 
 Socket.IO needs a long-lived connection. A container service runs a real process, so

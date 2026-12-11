@@ -27,6 +27,8 @@ const startServer = async () => {
     console.warn("       copy server/.env.example to server/.env and set MONGODB_URI");
   }
 
+  let databaseReady = true;
+
   try {
     // Connect MongoDB before starting the API
     await connectDB();
@@ -38,7 +40,26 @@ const startServer = async () => {
     // Compile every saved rule against the live telemetry bus, so rules survive
     // a restart without being re-saved.
     await getRegistry().bootstrap(Pipeline);
+  } catch (error) {
+    console.error("Database startup failed:", error.message);
 
+    // Locally, a missing database is a mistake worth stopping for: you want to see it
+    // immediately. On a container platform the opposite is true - exiting makes the
+    // platform restart the process in a loop and answer every request with an opaque
+    // 500, and nobody can see why. So in production the server stays up and
+    // /api/health reports the real problem as a 503.
+    if (process.env.NODE_ENV !== "production") {
+      console.error("Server startup failed:", error.message);
+      process.exit(1);
+    }
+
+    databaseReady = false;
+    console.error(
+      "Starting anyway: /api/health will report the database as unavailable until it is reachable."
+    );
+  }
+
+  try {
     // Socket.IO needs the raw HTTP server, not the Express app.
     const httpServer = http.createServer(app);
     const realtime = initSocket(httpServer, {
@@ -59,6 +80,12 @@ const startServer = async () => {
     telemetryStream().subscribe((document) => realtime.broadcastTelemetry(document));
 
     const server = httpServer.listen(PORT, () => {
+      if (!databaseReady) {
+        console.error(
+          "  status: DEGRADED - no database. Check MONGODB_URI, then /api/health."
+        );
+      }
+
       if (!process.env.INGEST_API_KEY) {
         console.log(
           "  ingest: open (set INGEST_API_KEY to require x-api-key on writes)"
