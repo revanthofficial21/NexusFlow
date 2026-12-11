@@ -153,6 +153,11 @@ async function main() {
     statsForDevice?.totalReadings === 4,
     `got ${statsForDevice?.totalReadings}`
   );
+  check(
+    "stats include an average, which the device cards display",
+    typeof statsForDevice?.avgTemperature === "number",
+    `got ${JSON.stringify(statsForDevice?.avgTemperature)}`
+  );
 
   // Paging: the view can reach older alerts only if the API reports a total.
   const alertPage = await call("GET", "/api/alerts?limit=1&page=1");

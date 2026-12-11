@@ -1,3 +1,4 @@
+import { Bell, Link2, Settings2, Smartphone, Thermometer, TrendingUp } from "lucide-react";
 
 import { useCallback, useEffect, useState } from "react";
 
@@ -49,7 +50,7 @@ function SensorNode({ data }) {
     <div style={{ ...warnedStyle(data.__warning), background: "#1d4ed8" }}>
       <WarningBadge message={data.__warning} />
       <Handle type="source" position={Position.Right} />
-      <div>🌡️ Data Source</div>
+      <div className="node-title"><Thermometer size={14} /> Data Source</div>
       <small>{data.label}</small>
       <p>{data.value}</p>
     </div>
@@ -63,7 +64,7 @@ function MovingAverageNode({ data }) {
       <WarningBadge message={data.__warning} />
       <Handle type="target" position={Position.Left} />
       <Handle type="source" position={Position.Right} />
-      <div>📊 Moving Average</div>
+      <div className="node-title"><TrendingUp size={14} /> Moving Average</div>
       <small>{data.label}</small>
     </div>
   );
@@ -76,7 +77,7 @@ function ThresholdNode({ data }) {
       <WarningBadge message={data.__warning} />
       <Handle type="target" position={Position.Left} />
       <Handle type="source" position={Position.Right} />
-      <div>⚙️ Threshold</div>
+      <div className="node-title"><Settings2 size={14} /> Threshold</div>
       <small>{data.label}</small>
       <p>{data.condition}</p>
     </div>
@@ -89,7 +90,7 @@ function WebhookNode({ data }) {
     <div style={{ ...warnedStyle(data.__warning), background: "#9333ea" }}>
       <WarningBadge message={data.__warning} />
       <Handle type="target" position={Position.Left} />
-      <div>🔗 Webhook</div>
+      <div className="node-title"><Link2 size={14} /> Webhook</div>
       <small>{data.label}</small>
       <p>{data.url}</p>
     </div>
@@ -102,7 +103,7 @@ function SmsNode({ data }) {
     <div style={{ ...warnedStyle(data.__warning), background: "#047857" }}>
       <WarningBadge message={data.__warning} />
       <Handle type="target" position={Position.Left} />
-      <div>📱 SMS</div>
+      <div className="node-title"><Smartphone size={14} /> SMS</div>
       <small>{data.label}</small>
       <p>{data.to}</p>
     </div>
@@ -115,7 +116,7 @@ function AlertNode({ data }) {
     <div style={{ ...warnedStyle(data.__warning), background: "#be123c" }}>
       <Handle type="target" position={Position.Left} />
       <WarningBadge message={data.__warning} />
-      <div>🚨 Alert</div>
+      <div className="node-title"><Bell size={14} /> Alert</div>
       <small>{data.label}</small>
     </div>
   );
@@ -416,7 +417,7 @@ export default function FlowCanvas({
             }}
           >
             <span className="library-icon">
-              {item.icon}
+              <item.icon size={15} aria-hidden="true" />
             </span>
 
             <span className="library-details">

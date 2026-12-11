@@ -1,5 +1,23 @@
 
 import { useCallback, useEffect, useState } from "react";
+import {
+  Check,
+  FolderOpen,
+  HeartPulse,
+  LayoutGrid,
+  LineChart,
+  ListChecks,
+  Pause,
+  Pencil,
+  Play,
+  Puzzle,
+  RefreshCw,
+  Save,
+  Scale,
+  Search,
+  Siren,
+  Trash2,
+} from "lucide-react";
 
 import FlowCanvas from "./components/graph/FlowCanvas";
 import { executeGraph } from "./services/compilerService";
@@ -36,49 +54,49 @@ import "./App.css";
 const PAGE_TITLES = {
   builder: {
     tab: "Rule builder",
-    icon: "🧩",
+    icon: Puzzle,
     title: "Visual Rule Builder",
     subtitle: "Build and manage your IoT data pipelines visually.",
   },
   dashboard: {
     tab: "Dashboard",
-    icon: "📈",
+    icon: LineChart,
     title: "Telemetry Dashboard",
     subtitle: "Live readings from the selected device.",
   },
   devices: {
     tab: "Devices",
-    icon: "🖥️",
+    icon: LayoutGrid,
     title: "Devices",
     subtitle: "What is reporting, and when it was last heard from.",
   },
   comparison: {
     tab: "Compare Devices",
-    icon: "⚖️",
+    icon: Scale,
     title: "Device Comparison",
     subtitle: "Compare telemetry from selected devices.",
   },
   alerts: {
     tab: "Alerts",
-    icon: "🚨",
+    icon: Siren,
     title: "Alerts",
     subtitle: "Every rule match, with acknowledge.",
   },
   insights: {
     tab: "Insights",
-    icon: "🔍",
+    icon: Search,
     title: "Insights",
     subtitle: "Data quality, anomalies and trends from what is already stored.",
   },
   deviceHealth: {
     tab: "Device health",
-    icon: "❤️",
+    icon: HeartPulse,
     title: "Device Health",
     subtitle: "Every device's connectivity, readings and last contact.",
   },
   overview: {
     tab: "Overview",
-    icon: "🗂️",
+    icon: ListChecks,
     title: "Workspace Overview",
     subtitle: "Rules, devices, data and alerts at a glance.",
   },
@@ -533,7 +551,8 @@ function App() {
               onClick={() => setView(id)}
               aria-current={view === id ? "page" : undefined}
             >
-              {page.icon} {page.tab}
+              <page.icon size={16} aria-hidden="true" />
+              <span>{page.tab}</span>
             </button>
           ))}
 
@@ -762,7 +781,7 @@ function App() {
                   onClick={handleSavePipeline}
                   disabled={pipelineLoading}
                 >
-                  ?? Save New
+                  <Save size={15} /> Save New
                 </button>
 
                 <button
@@ -771,7 +790,7 @@ function App() {
                     pipelineLoading || !selectedPipelineId
                   }
                 >
-                  ?? Load
+                  <FolderOpen size={15} /> Load
                 </button>
 
                 <button
@@ -780,7 +799,7 @@ function App() {
                     pipelineLoading || !selectedPipelineId
                   }
                 >
-                  ✏️ Update
+                  <Pencil size={15} /> Update
                 </button>
 
                 <button
@@ -790,7 +809,15 @@ function App() {
                   }
                   title="A paused rule stays saved but evaluates nothing"
                 >
-                  {selectedPipeline?.enabled === false ? "?? Resume" : "?? Pause"}
+                  {selectedPipeline?.enabled === false ? (
+                    <>
+                      <Play size={15} /> Resume
+                    </>
+                  ) : (
+                    <>
+                      <Pause size={15} /> Pause
+                    </>
+                  )}
                 </button>
 
                 <button
@@ -799,14 +826,14 @@ function App() {
                     pipelineLoading || !selectedPipelineId
                   }
                 >
-                  ??? Delete
+                  <Trash2 size={15} /> Delete
                 </button>
 
                 <button
                   onClick={loadSavedPipelines}
                   disabled={pipelineLoading}
                 >
-                  ↻ Refresh
+                  <RefreshCw size={15} /> Refresh
                 </button>
 
               </div>
@@ -817,7 +844,7 @@ function App() {
 
               {pipelineMessage && (
                 <p className="pipeline-success">
-                  ✓ {pipelineMessage}
+                  <Check size={15} /> {pipelineMessage}
                 </p>
               )}
 
@@ -887,9 +914,13 @@ function App() {
               onClick={handleExecute}
               disabled={loading || graph.nodes.length === 0}
             >
-              {loading
-                ? "Executing..."
-                : "? Execute Pipeline"}
+              {loading ? (
+                "Executing…"
+              ) : (
+                <>
+                  <Play size={15} /> Execute Pipeline
+                </>
+              )}
             </button>
           </div>
 
@@ -962,7 +993,7 @@ function App() {
             {executionResult && (
               <div>
                 <p style={{ color: "#4ade80" }}>
-                  ✓ {executionResult.message}
+                  <Check size={15} /> {executionResult.message}
                 </p>
 
                 <div

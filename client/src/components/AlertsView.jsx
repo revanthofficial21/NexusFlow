@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useAlerts } from "../hooks/useAlerts";
 
 const BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
@@ -199,13 +200,13 @@ export default function AlertsView() {
       {lastPage > 1 && (
         <div className="alert-filters">
           <button disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>
-            ← Newer
+            <ChevronLeft size={15} /> Newer
           </button>
           <button
             disabled={page >= lastPage}
             onClick={() => setPage((current) => current + 1)}
           >
-            Older →
+            Older <ChevronRight size={15} />
           </button>
         </div>
       )}

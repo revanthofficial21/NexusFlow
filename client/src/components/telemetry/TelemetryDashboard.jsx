@@ -10,6 +10,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { Droplets, Gauge, Thermometer } from "lucide-react";
 import "./TelemetryDashboard.css";
 
 const API_BASE =
@@ -139,7 +140,7 @@ function TelemetryDashboard({ deviceId = "" }) {
       name: "Temperature",
       value: temperature ?? "--",
       unit: "°C",
-      icon: "🌡️",
+      icon: Thermometer,
       color: "#f97316",
       key: "temperature",
     },
@@ -147,7 +148,7 @@ function TelemetryDashboard({ deviceId = "" }) {
       name: "Humidity",
       value: humidity ?? "--",
       unit: "%",
-      icon: "💧",
+      icon: Droplets,
       color: "#38bdf8",
       key: "humidity",
     },
@@ -155,7 +156,7 @@ function TelemetryDashboard({ deviceId = "" }) {
       name: "Pressure",
       value: pressure ?? "--",
       unit: "kPa",
-      icon: "⚙️",
+      icon: Gauge,
       color: "#a78bfa",
       key: "pressure",
     },
@@ -210,7 +211,9 @@ function TelemetryDashboard({ deviceId = "" }) {
             aria-pressed={enabledMetrics[item.key]}
             title={`Toggle ${item.name} chart`}
           >
-            <span className="telemetry-icon">{item.icon}</span>
+            <span className="telemetry-icon" style={{ color: item.color }}>
+              <item.icon size={20} aria-hidden="true" />
+            </span>
             <p>{item.name}</p>
             <h2 style={{ color: item.color }}>
               {item.value} <small>{item.unit}</small>
