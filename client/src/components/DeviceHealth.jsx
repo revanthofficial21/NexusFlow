@@ -156,7 +156,7 @@ export default function DeviceHealth() {
               <div className="health-readings">
                 <div>
                   <span>Temperature</span>
-                  <strong>{readings.temperature ?? "--"} deg C</strong>
+                  <strong>{readings.temperature ?? "--"} °C</strong>
                 </div>
                 <div>
                   <span>Humidity</span>

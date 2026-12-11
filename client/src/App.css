@@ -1116,3 +1116,124 @@ body {
   }
 }
 
+
+/* ---------------------------------------------------------------- dashboard cards
+   Used by the Insights and Overview views. These class names were referenced in the
+   markup but never defined anywhere, so both screens rendered as plain stacked text. */
+
+.dashboard-page {
+  display: grid;
+  gap: 22px;
+  padding: 4px 0 32px;
+}
+
+.dashboard-section {
+  display: grid;
+  gap: 14px;
+}
+
+.dashboard-section-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.dashboard-section-heading h2 {
+  margin: 0;
+  font-size: 20px;
+  color: #f1f5f9;
+}
+
+.dashboard-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 14px;
+}
+
+.dashboard-card {
+  display: grid;
+  gap: 6px;
+  padding: 16px 18px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 12px;
+  background: rgba(148, 163, 184, 0.045);
+}
+
+.dashboard-card-title {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+
+.dashboard-card-value,
+.dashboard-card > strong {
+  font-size: 26px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.dashboard-card-description {
+  margin: 0;
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+/* The rest of the Overview view: the recent-pipeline list and the node-library grid. */
+
+.dashboard-section-description {
+  margin: 0;
+  font-size: 13px;
+  color: #94a3b8;
+}
+
+.dashboard-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dashboard-list > li {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 10px;
+  background: rgba(148, 163, 184, 0.035);
+}
+
+.dashboard-list > li > strong {
+  font-size: 15px;
+  color: #f1f5f9;
+}
+
+.node-library-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.node-library-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 10px;
+  background: rgba(148, 163, 184, 0.035);
+  font-size: 13px;
+  color: #e2e8f0;
+}
+
+.node-library-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: #38bdf8;
+  flex: none;
+}

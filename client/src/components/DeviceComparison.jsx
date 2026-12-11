@@ -213,7 +213,11 @@ export default function DeviceComparison() {
         <label>
           Second Device
           <select value={secondId} onChange={(e) => setSecondId(e.target.value)}>
-            {devices.map((d) => <option key={d._id} value={d._id}>{d._id}</option>)}
+            {devices.map((device) => (
+              <option key={device._id} value={device._id}>
+                {deviceLabel(registry, device._id)}
+              </option>
+            ))}
           </select>
         </label>
       </div>
@@ -250,7 +254,10 @@ export default function DeviceComparison() {
                 <article className="comparison-metric-card" key={metric.key}>
                   <div className="comparison-metric-title">
                     <h3>{metric.label}</h3>
-                    <span><TrendingUp size={15} /> Difference: {difference === null ? "--" : `${difference} ${metric.unit}`}</span>
+                    <span>
+                    <TrendingUp size={15} /> Difference:{" "}
+                    {difference === null ? "--" : `${difference.toFixed(1)} ${metric.unit}`}
+                  </span>
                   </div>
                   <div className="comparison-value-row">
                     <div>
