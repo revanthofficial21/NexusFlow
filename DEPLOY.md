@@ -55,6 +55,52 @@ If you would rather host the client on a CDN and the API elsewhere:
   Socket.IO's CORS.
 - The API no longer needs `CLIENT_DIST`.
 
+## Vercel (services mode)
+
+Two services, one domain:
+
+| Service | Root | Public? | Serves |
+| --- | --- | --- | --- |
+| `client` | `client` | yes, via the catch-all | the Vite build (static) |
+| `server` | `server` | only under `/api` and `/socket.io` | the Express API |
+
+`/api/(.*)` and `/socket.io/(.*)` route to `server`; everything else falls through to
+`client`. Because both live on the same domain, the browser's calls are same-origin, which
+is what the client already does in a production build (`client/src/services/apiBase.js`
+falls back to `""`, not to localhost).
+
+**No bindings are needed.** A binding injects one service's internal URL into another
+service at runtime; here nothing calls anything internally. The client is static - it is
+built before any binding could resolve - and it reaches the API through the public
+rewrites on its own origin.
+
+### Environment variables to set in the Vercel project
+
+| Variable | Value |
+| --- | --- |
+| `MONGODB_URI` | your Atlas connection string (allow Vercel's egress IPs, or `0.0.0.0/0` for a demo) |
+| `CLIENT_ORIGIN` | the project's public URL |
+| `INGEST_API_KEY` | a secret, or writes are open |
+
+`VITE_API_URL` must stay **unset**: an unset value means "same origin" in a production
+build. Setting it to a URL would send the browser straight to the API and reintroduce
+CORS.
+
+### The one thing that will not work
+
+Socket.IO needs a long-lived connection. Serverless functions do not hold WebSockets, so
+on the default `express` framework the live chart and the alert feed fall back to their
+first load - history, alerts and every REST screen keep working, but nothing streams.
+
+If live updates matter, run `server` as a container instead:
+
+```json
+"server": { "root": "server", "runtime": "container" }
+```
+
+That reuses the existing `Dockerfile`'s runtime and keeps a persistent process. Verify
+WebSocket support on your plan before relying on it.
+
 ## What the image does
 
 - **Stage 1** installs the client, builds it with `VITE_API_URL=""` (an empty value means
