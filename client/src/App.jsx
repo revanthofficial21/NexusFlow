@@ -19,6 +19,7 @@ import {
   Trash2,
 } from "lucide-react";
 
+import { API_BASE } from "./services/apiBase";
 import FlowCanvas from "./components/graph/FlowCanvas";
 import { executeGraph } from "./services/compilerService";
 import { serializeGraph } from "./services/graphService";
@@ -687,7 +688,7 @@ function App() {
 
                 <a
                   className="export-link"
-                  href={`${import.meta.env.VITE_API_URL || "http://localhost:5000"}/api/telemetry/export?deviceId=${encodeURIComponent(activeDevice)}`}
+                  href={`${API_BASE}/api/telemetry/export?deviceId=${encodeURIComponent(activeDevice)}`}
                   title="Download this device's readings as CSV"
                 >
                   Export CSV

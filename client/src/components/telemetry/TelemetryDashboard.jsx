@@ -12,9 +12,9 @@ import {
 } from "recharts";
 import { Droplets, Gauge, Thermometer } from "lucide-react";
 import "./TelemetryDashboard.css";
+import { API_BASE } from "../../services/apiBase";
 
-const API_BASE =
-  import.meta.env.VITE_API_URL || "http://localhost:5000";
+
 const RANGE_HOURS = { "1h": 1, "6h": 6, "24h": 24, "7d": 168 };
 
 function TelemetryDashboard({ deviceId = "" }) {

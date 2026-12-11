@@ -29,6 +29,7 @@ The project is being developed using React, React Flow, Node.js, Express, MongoD
 - [Team Responsibilities](#team-responsibilities)
 - [Development Roadmap](#development-roadmap)
 - [Verification](#verification)
+- [Deployment](#deployment)
 - [Future Enhancements](#future-enhancements)
 
 ## Project Overview
@@ -639,6 +640,8 @@ validator; `npm test` in `client/` covers them.
   types, their parameters, and the rules both sides enforce
 - [`docs/DEMO.md`](docs/DEMO.md) - a runbook for showing the project: what to start,
   what each screen proves, and the limits worth stating plainly
+- [`DEPLOY.md`](DEPLOY.md) - shipping it: the image, the three variables that matter, and
+  what to know before exposing the API
 
 ### See it running
 
@@ -813,6 +816,26 @@ All four weeks are complete. The state below is the state of `main`.
 
 CI runs the first four and the smoke test (against a `mongo:7` service) on every push to
 `main` and `revanth`.
+
+## Deployment
+
+The project ships as a single image: the client is built and then served by the API, so a
+deployment is one URL with no CORS to arrange between two hosts.
+
+```bash
+docker compose up --build     # MongoDB + the app on http://localhost:5000
+```
+
+Three variables matter on a real host: `MONGODB_URI`, `CLIENT_ORIGIN` (your public URL)
+and `INGEST_API_KEY` (empty means anyone can post telemetry). `TRUST_PROXY=1` when the API
+sits behind a load balancer, so the rate limit sees client addresses rather than the
+proxy's.
+
+The image runs unprivileged, is stateless, creates its collections and indexes on boot,
+and exposes `/api/health` for a platform health check - it answers 503 until MongoDB is
+reachable, so traffic is not routed to an instance that cannot serve it.
+
+Full instructions, including hosting the two halves separately: [`DEPLOY.md`](DEPLOY.md).
 
 ## Future Enhancements
 

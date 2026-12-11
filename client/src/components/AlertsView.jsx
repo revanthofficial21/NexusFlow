@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useAlerts } from "../hooks/useAlerts";
 
-const BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+import { API_BASE as BASE_URL } from "../services/apiBase";
 
 // Matches the hook's MAX_ALERTS, so "page 2" means the next twenty.
 const MAX_ALERTS_PER_PAGE = 20;

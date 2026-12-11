@@ -1,0 +1,40 @@
+# A complete stack: MongoDB with a health check, and the app behind it.
+#   docker compose up --build
+# then open http://localhost:5000
+
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    command: ["--bind_ip_all"]
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      PORT: 5000
+      MONGODB_URI: mongodb://mongo:27017/nexusflow
+      # Same origin as the app, so CORS has nothing to block.
+      CLIENT_ORIGIN: http://localhost:5000
+      # Empty: the built client calls its own origin.
+      VITE_API_URL: ""
+      # Set this before exposing the API to the internet.
+      INGEST_API_KEY: ${INGEST_API_KEY:-}
+      TELEMETRY_RETENTION_DAYS: 30
+      ALERT_RETENTION_DAYS: 90
+    ports:
+      - "5000:5000"
+
+volumes:
+  mongo-data:

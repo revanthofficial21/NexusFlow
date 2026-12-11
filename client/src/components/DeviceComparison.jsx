@@ -21,7 +21,7 @@ import {
 import { deviceLabel } from "../services/deviceNames";
 import "./DeviceComparison.css";
 
-const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:5000";
+import { API_BASE as API_BASE } from "../services/apiBase";
 
 const metrics = [
   { key: "temperature", label: "Temperature", unit: "°C" },

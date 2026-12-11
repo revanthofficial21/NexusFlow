@@ -91,3 +91,33 @@ jobs:
           DURATION: 5
           BATCH: 100
         run: node server/scripts/benchmarkIngestion.js
+
+  # The Dockerfile is part of the deliverable, so it is built on every push. This does
+  # not push an image anywhere; it proves the build works, which is the part that
+  # usually breaks unnoticed until deployment day.
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: docker build -t nexusflow:ci .
+      - name: Start it against MongoDB and check it serves the app
+        run: |
+          docker network create nexusflow-ci
+          docker run -d --name mongo --network nexusflow-ci mongo:7
+          docker run -d --name app --network nexusflow-ci \
+            -e MONGODB_URI=mongodb://mongo:27017/nexusflow \
+            -e CLIENT_ORIGIN=http://localhost:5000 \
+            -p 5000:5000 nexusflow:ci
+          for i in $(seq 1 40); do
+            if curl -fsS http://localhost:5000/api/health > /dev/null; then break; fi
+            sleep 3
+          done
+          echo "--- health"; curl -sS http://localhost:5000/api/health; echo
+          echo "--- root serves the client"; curl -sS http://localhost:5000/ | head -3
+          echo "--- api 404 is still json"; curl -sS http://localhost:5000/api/nope; echo
+          curl -fsS http://localhost:5000/api/health | grep -q '"status":"healthy"'
+      - name: Logs on failure
+        if: failure()
+        run: docker logs app || true

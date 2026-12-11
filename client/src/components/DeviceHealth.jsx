@@ -2,7 +2,7 @@
 import { Activity, Wifi, WifiOff, RefreshCw, Cpu } from "lucide-react";
 import "./DeviceHealth.css";
 
-const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:5000";
+import { API_BASE as API_BASE } from "../services/apiBase";
 
 export default function DeviceHealth() {
   const [devices, setDevices] = useState([]);

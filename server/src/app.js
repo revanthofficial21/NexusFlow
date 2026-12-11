@@ -1,5 +1,7 @@
 
 const express = require("express");
+const fs = require("node:fs");
+const path = require("node:path");
 const cors = require("cors");
 const mongoose = require("mongoose");
 
@@ -29,6 +31,16 @@ const allowedOrigins = (
 
 app.use(cors({ origin: allowedOrigins }));
 
+// Behind a load balancer every request appears to come from the proxy, which would put
+// all anonymous traffic in one rate-limit bucket. Trusting the forwarded header fixes
+// that - but only when there really is a proxy, because otherwise a client can spoof
+// X-Forwarded-For and dodge the limit. So it is opt-in, not a default.
+const trustProxy = process.env.TRUST_PROXY;
+
+if (trustProxy) {
+  app.set("trust proxy", /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy);
+}
+
 // Batch telemetry bodies exceed the 100kb default.
 app.use(express.json({ limit: "5mb" }));
 
@@ -47,15 +59,18 @@ app.use("/api/alerts", alertRoutes);
 // Device registry
 app.use("/api/devices", deviceRoutes);
 
-// Root route
-app.get("/", (req, res) => {
+// A plain answer for anyone who opens the API on its own. "/" belongs to the built
+// client when there is one, so the banner lives on /api.
+const apiBanner = (req, res) => {
   res.status(200).json({
     success: true,
     message: "NexusFlow Backend is running",
     project: "NexusFlow",
     version: "1.0.0",
   });
-});
+};
+
+app.get("/api", apiBanner);
 
 // API health route. Reports degraded (503) when Mongo is not connected, so a
 // monitor can actually use it.
@@ -79,6 +94,30 @@ app.get("/api/health", (req, res) => {
 });
 
 // Unknown route handler
+/**
+ * The built client, when it exists.
+ *
+ * In development Vite serves the UI on its own port. In the container there is no second
+ * process, so the API serves `client/dist` and falls back to index.html for client-side
+ * routes - otherwise a refresh on a deep link answers with the JSON 404 below.
+ *
+ * Mounted before the 404 handler and after every router, so /api keeps answering JSON.
+ */
+const clientDist = process.env.CLIENT_DIST || path.join(__dirname, "../../client/dist");
+
+if (fs.existsSync(path.join(clientDist, "index.html"))) {
+  app.use(express.static(clientDist));
+
+  app.get(/^\/(?!api\/).*/, (req, res) => {
+    res.sendFile(path.join(clientDist, "index.html"));
+  });
+}
+
+// Without a build there is no client, so the root still answers with the banner.
+if (!fs.existsSync(path.join(clientDist, "index.html"))) {
+  app.get("/", apiBanner);
+}
+
 app.use((req, res) => {
   res.status(404).json({
     success: false,

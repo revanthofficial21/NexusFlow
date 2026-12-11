@@ -1,8 +1,8 @@
 
 import axios from "axios";
+import { API_BASE } from "./apiBase";
 
-const API_BASE =
-  import.meta.env.VITE_API_URL || "http://localhost:5000";
+
 
 const API_URL = `${API_BASE}/api/compiler`;
 

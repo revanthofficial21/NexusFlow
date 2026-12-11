@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
-const BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+import { API_BASE as BASE_URL } from "../services/apiBase";
 
 /**
  * The device registry, keyed by deviceId, plus the devices that are reporting.

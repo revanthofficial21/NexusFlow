@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { io } from "socket.io-client";
 
-const BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+import { API_BASE as BASE_URL } from "../services/apiBase";
 const MAX_ALERTS = 20;
 
 async function fetchAlertHistory(acknowledged, ruleId, page) {
