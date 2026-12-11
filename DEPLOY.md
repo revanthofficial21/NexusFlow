@@ -57,24 +57,23 @@ If you would rather host the client on a CDN and the API elsewhere:
 
 ## Vercel (services mode)
 
-Two services, one domain:
+One service, because the image already serves both halves:
 
-| Service | Root | Public? | Serves |
-| --- | --- | --- | --- |
-| `client` | `client` | yes, via the catch-all | the Vite build (static) |
-| `server` | `server` | only under `/api` and `/socket.io` | the Express API |
+```json
+{
+  "services": { "app": { "root": ".", "runtime": "container" } },
+  "rewrites": [{ "source": "/(.*)", "destination": { "service": "app" } }]
+}
+```
 
-`/api/(.*)` and `/socket.io/(.*)` route to `server`; everything else falls through to
-`client`. Because both live on the same domain, the browser's calls are same-origin, which
-is what the client already does in a production build (`client/src/services/apiBase.js`
-falls back to `""`, not to localhost).
+`app` builds the repository's `Dockerfile`: the client is compiled and the API serves it,
+so `/api/*`, `/socket.io/*` and every client route arrive at the same process. There is no
+path prefix to reconcile and no CORS to configure - the browser is always on the origin it
+calls.
 
-**No bindings are needed.** A binding injects one service's internal URL into another
-service at runtime; here nothing calls anything internally. The client is static - it is
-built before any binding could resolve - and it reaches the API through the public
-rewrites on its own origin.
+The container is **internal by default**; the catch-all rewrite is what makes it public.
 
-### Environment variables to set in the Vercel project
+### Environment variables
 
 | Variable | Value |
 | --- | --- |
@@ -82,24 +81,41 @@ rewrites on its own origin.
 | `CLIENT_ORIGIN` | the project's public URL |
 | `INGEST_API_KEY` | a secret, or writes are open |
 
-`VITE_API_URL` must stay **unset**: an unset value means "same origin" in a production
-build. Setting it to a URL would send the browser straight to the API and reintroduce
-CORS.
+`VITE_API_URL` must stay **unset**: a production build with no value calls its own origin
+(see `client/src/services/apiBase.js`). Setting it to a URL would send the browser
+straight at the API and reintroduce CORS.
 
-### The one thing that will not work
+### Live updates
 
-Socket.IO needs a long-lived connection. Serverless functions do not hold WebSockets, so
-on the default `express` framework the live chart and the alert feed fall back to their
-first load - history, alerts and every REST screen keep working, but nothing streams.
+Socket.IO needs a long-lived connection. A container service runs a real process, so
+WebSockets are expected to work - but confirm it on your plan before relying on the live
+chart. If they do not, the REST screens are unaffected: the chart and alert feed simply
+show what they loaded first.
 
-If live updates matter, run `server` as a container instead:
+### Bindings
+
+A binding injects another service's internal URL into the calling service at runtime. With
+a single service there is nothing to bind, so none is declared.
+
+When a second service exists - a scheduled worker, say - it is declared and bound like
+this, on the service that *calls* it:
 
 ```json
-"server": { "root": "server", "runtime": "container" }
+"services": {
+  "app": {
+    "root": ".",
+    "runtime": "container",
+    "bindings": [
+      { "type": "service", "service": "worker", "format": "url", "env": "WORKER_URL" }
+    ]
+  },
+  "worker": { "root": "worker", "runtime": "container" }
+}
 ```
 
-That reuses the existing `Dockerfile`'s runtime and keeps a persistent process. Verify
-WebSocket support on your plan before relying on it.
+Vercel then injects `WORKER_URL` into the app's runtime, and the app reads it with
+`process.env.WORKER_URL`. The binding does not make `worker` public. Bindings resolve at
+runtime only - not during a build, which is why a static client cannot use one.
 
 ## What the image does
 
