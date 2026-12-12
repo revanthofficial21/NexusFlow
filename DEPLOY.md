@@ -102,6 +102,28 @@ in order:
    dedicated egress.
 3. The database user exists and has read/write on that database name.
 
+### Reading the connection error
+
+The boot log now prints the target with the credentials removed, so the first question -
+did the variable arrive, and where does it point - is answered before any error:
+
+```
+  mongo: cluster0.ab12cd.mongodb.net / nexusflow (from environment)
+Database startup failed: MongoDB connection failed: <driver message>
+```
+
+| Driver message | What it means | Fix |
+| --- | --- | --- |
+| `MONGODB_URI is not set` | the variable did not reach the process | add it to the project, then **redeploy** - env changes apply to new deployments only |
+| `querySrv ENOTFOUND _mongodb._tcp.<host>` | the cluster hostname does not resolve | wrong cluster name, or the cluster is deleted/paused; copy the string from Atlas again |
+| `Could not connect to any servers … IP that isn't whitelisted` | Atlas refused the connection | add the caller's IPs to Network Access; Vercel has no fixed egress IPs on most plans, so a demo needs `0.0.0.0/0` |
+| `bad auth : authentication failed` | user or password wrong | check the user exists and the password is substituted, not the `<password>` placeholder |
+| `ENOTFOUND` / `ECONNREFUSED` on a `127.0.0.1` host | the string points at a local database that is not in the container | use the Atlas string |
+
+A password containing `@`, `#`, `%`, `/` or `:` must be URL-encoded in the string, or the
+driver parses the credentials wrongly and reports an auth failure that looks like a wrong
+password.
+
 ### Live updates
 
 Socket.IO needs a long-lived connection. A container service runs a real process, so

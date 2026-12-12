@@ -1,6 +1,25 @@
 ﻿const mongoose = require("mongoose");
 const { envPath } = require("./loadEnv");
 
+/**
+ * `host/database` from a connection string, never the credentials.
+ *
+ * A regex rather than the URL parser: `mongodb+srv://` is not a special scheme, and the
+ * parser is inconsistent about userinfo in it across Node versions.
+ */
+function describeTarget(uri) {
+  const withoutCredentials = String(uri).replace(/\/\/[^@/]*@/, "//");
+  const match = withoutCredentials.match(/^mongodb(?:\+srv)?:\/\/([^/?]+)(?:\/([^?]*))?/);
+
+  if (!match) return "unparseable connection string - check for stray quotes or spaces";
+
+  const host = match[1];
+  const database = match[2] || "(default)";
+  const source = process.env.MONGODB_URI ? "environment" : "unknown";
+
+  return `${host} / ${database} (from ${source})`;
+}
+
 const connectDB = async () => {
   const mongoURI = process.env.MONGODB_URI;
 
@@ -10,6 +29,12 @@ const connectDB = async () => {
       `MONGODB_URI is not set. Add it to ${envPath} (copy server/.env.example to server/.env if you have not yet)`
     );
   }
+
+  // What the process actually received, with the credentials stripped. When a
+  // deployment says "database is not connected", the first question is always whether
+  // the variable arrived at all and which host it points at - printing that saves a
+  // round trip through the platform's dashboard.
+  console.log(`  mongo: ${describeTarget(mongoURI)}`);
 
   try {
     await mongoose.connect(mongoURI, {
