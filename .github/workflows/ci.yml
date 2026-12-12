@@ -106,6 +106,14 @@ jobs:
         run: |
           docker network create nexusflow-ci
           docker run -d --name mongo --network nexusflow-ci mongo:7
+          # Wait for Mongo before starting the app: without this the app boots first,
+          # cannot reach the database and the job fails for the wrong reason.
+          for i in $(seq 1 30); do
+            if docker exec mongo mongosh --quiet --eval "db.adminCommand('ping').ok" > /dev/null 2>&1; then
+              echo "mongo is up"; break
+            fi
+            sleep 2
+          done
           docker run -d --name app --network nexusflow-ci \
             -e MONGODB_URI=mongodb://mongo:27017/nexusflow \
             -e CLIENT_ORIGIN=http://localhost:5000 \

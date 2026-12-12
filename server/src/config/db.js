@@ -16,6 +16,11 @@ let lastConnectionError = "";
  * does not resolve, an Atlas allowlist and a wrong password. This makes the health
  * endpoint answer which one it is, so nobody has to reach for platform logs.
  */
+/** Lets the boot sequence record a failure that happened after the connection. */
+function recordConnectionError(message) {
+  lastConnectionError = String(message || "");
+}
+
 function databaseDiagnostics() {
   const uri = process.env.MONGODB_URI;
 
@@ -77,4 +82,4 @@ const connectDB = async () => {
 };
 
 
-module.exports = { connectDB, databaseDiagnostics };
+module.exports = { connectDB, databaseDiagnostics, recordConnectionError };

@@ -6,7 +6,7 @@ const http = require("node:http");
 const mongoose = require("mongoose");
 
 const app = require("./app");
-const connectDB = require("./config/db");
+const { connectDB, recordConnectionError } = require("./config/db");
 const { ensureTelemetryCollection } = require("./config/timeseries");
 const { ensureAlertRetention } = require("./config/alertRetention");
 const Pipeline = require("./models/Pipeline");
@@ -42,6 +42,10 @@ const startServer = async () => {
     await getRegistry().bootstrap(Pipeline);
   } catch (error) {
     console.error("Database startup failed:", error.message);
+
+    // Any step can fail - the connection, the collection, the TTL index, the rule
+    // bootstrap - and /api/health should report whichever it was.
+    recordConnectionError(error.message);
 
     // Locally, a missing database is a mistake worth stopping for: you want to see it
     // immediately. On a container platform the opposite is true - exiting makes the
