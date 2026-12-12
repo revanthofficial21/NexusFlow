@@ -144,6 +144,14 @@ A password containing `@`, `#`, `%`, `/` or `:` must be URL-encoded in the strin
 driver parses the credentials wrongly and reports an auth failure that looks like a wrong
 password.
 
+### A note on `/api/health` detail
+
+While the database is down, `/api/health` includes the host and database name it was
+given, so a broken deployment explains itself. Those are not secrets, but they are
+information about your infrastructure on a public endpoint. Once a deployment is stable,
+either point the platform's health check at `/api/health` and stop sharing the URL, or
+front the API with something that does not expose it.
+
 ### Live updates
 
 Socket.IO needs a long-lived connection. A container service runs a real process, so

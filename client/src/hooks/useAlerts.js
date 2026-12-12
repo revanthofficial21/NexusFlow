@@ -66,7 +66,7 @@ export function useAlerts({ deviceId, acknowledged, ruleId, page = 1 } = {}) {
 
   useEffect(() => {
     let active = true;
-    const socket = io(BASE_URL, { transports: ["websocket"] });
+    const socket = io(BASE_URL, { transports: ["websocket", "polling"] });
 
     socket.on("connect", () => {
       if (active) setConnected(true);

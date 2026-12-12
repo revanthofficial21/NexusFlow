@@ -34,7 +34,10 @@ export function useTelemetry({ deviceId } = {}) {
     if (!deviceId) return undefined;
 
     let active = true;
-    const socket = io(BASE_URL, { transports: ["websocket"] });
+    // An empty base means "this origin": socket.io-client falls back to window.location,
+    // which is what a production build relies on. Polling is kept as a fallback for
+    // hosts whose proxy does not carry the websocket upgrade.
+    const socket = io(BASE_URL, { transports: ["websocket", "polling"] });
 
     const fetchHistory = async () => {
       try {

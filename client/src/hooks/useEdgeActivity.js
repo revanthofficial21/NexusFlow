@@ -15,7 +15,7 @@ export function useEdgeActivity({ ttlMs = TTL_MS } = {}) {
   const [activeEdges, setActiveEdges] = useState({});
 
   useEffect(() => {
-    const socket = io(BASE_URL, { transports: ["websocket"] });
+    const socket = io(BASE_URL, { transports: ["websocket", "polling"] });
 
     // The handler runs after unmount otherwise: disconnect() fires queued events, and
     // setting state on a torn-down component is a leak.
