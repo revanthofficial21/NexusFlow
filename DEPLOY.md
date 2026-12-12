@@ -102,6 +102,26 @@ in order:
    dedicated egress.
 3. The database user exists and has read/write on that database name.
 
+### Asking the deployment what is wrong
+
+`/api/health` answers 503 while the database is unreachable, and when it does it says
+why - the target it was given, with credentials removed, and the driver's own message:
+
+```json
+{
+  "success": false,
+  "status": "degraded",
+  "database": "disconnected",
+  "databaseDetail": {
+    "target": "cluster0.ab12cd.mongodb.net / nexusflow (from environment)",
+    "lastError": "querySrv ENOTFOUND _mongodb._tcp.cluster0.ab12cd.mongodb.net"
+  }
+}
+```
+
+`databaseDetail` appears only when something is wrong, so a healthy response keeps the
+shape monitoring already keys on. No credentials are ever included.
+
 ### Reading the connection error
 
 The boot log now prints the target with the credentials removed, so the first question -

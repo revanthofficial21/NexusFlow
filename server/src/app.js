@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const cors = require("cors");
 const mongoose = require("mongoose");
+const { databaseDiagnostics } = require("./config/db");
 
 const compilerRoutes = require("./routes/compilerRoutes");
 const pipelineRoutes = require("./routes/pipelineRoutes");
@@ -90,6 +91,14 @@ app.get("/api/health", (req, res) => {
     status: healthy ? "healthy" : "degraded",
     service: "NexusFlow API",
     database: CONNECTION_STATES[state] || "unknown",
+    // Only when something is wrong: the target and the driver's reason, without
+    // credentials. A healthy response stays exactly as it was, so monitoring that
+    // keys on the old shape keeps working.
+    ...(healthy
+      ? {}
+      : {
+          databaseDetail: databaseDiagnostics(),
+        }),
   });
 });
 
